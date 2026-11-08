@@ -5,6 +5,7 @@ import { Track } from 'livekit-client';
 import {
   Activity,
   Bell,
+  Brain,
   Camera,
   Globe,
   ListTodo,
@@ -30,6 +31,9 @@ interface JarvisVoiceControlsProps {
   isTasksOpen?: boolean;
   onToggleTasks?: () => void;
   pendingTasksCount?: number;
+  isMemoryOpen?: boolean;
+  onToggleMemory?: () => void;
+  memoryCount?: number;
   messageCount?: number;
   hasActiveTask?: boolean;
   onToggleTranscript: () => void;
@@ -53,6 +57,9 @@ export function JarvisVoiceControls({
   isTasksOpen = false,
   onToggleTasks,
   pendingTasksCount = 0,
+  isMemoryOpen = false,
+  onToggleMemory,
+  memoryCount = 0,
   messageCount = 0,
   hasActiveTask = false,
   onToggleTranscript,
@@ -359,6 +366,35 @@ export function JarvisVoiceControls({
           {pendingTasksCount > 0 && !isTasksOpen && (
             <span className="absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full bg-teal-400 font-mono text-[9px] font-bold text-black shadow-[0_0_6px_#14b8a6]">
               {pendingTasksCount}
+            </span>
+          )}
+        </button>
+      )}
+
+      {/* Neural Memory Core HUD Toggle */}
+      {onToggleMemory && (
+        <button
+          type="button"
+          onClick={() => {
+            onActionSound?.('click');
+            onToggleMemory();
+          }}
+          aria-label="Toggle Neural Memory Bank"
+          aria-expanded={isMemoryOpen}
+          aria-haspopup="dialog"
+          title={isMemoryOpen ? 'Close Neural Memory Bank' : 'Open Neural Memory Bank'}
+          className={cn(
+            'relative flex size-11 items-center justify-center rounded-xl border transition-all duration-300',
+            'backdrop-blur-md focus-visible:ring-2 focus-visible:ring-cyan-400 focus-visible:outline-none',
+            isMemoryOpen
+              ? 'border-cyan-400/80 bg-cyan-950/60 text-cyan-200 shadow-[0_0_15px_rgba(0,240,255,0.25)]'
+              : 'border-cyan-500/20 bg-black/40 text-slate-400 hover:border-cyan-500/40 hover:bg-cyan-950/20 hover:text-cyan-300'
+          )}
+        >
+          <Brain className="size-4" />
+          {memoryCount > 0 && !isMemoryOpen && (
+            <span className="absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full bg-cyan-400 font-mono text-[9px] font-bold text-black shadow-[0_0_6px_#00f0ff]">
+              {memoryCount}
             </span>
           )}
         </button>

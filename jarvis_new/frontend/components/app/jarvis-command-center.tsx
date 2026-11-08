@@ -20,6 +20,7 @@ import { type ActivityStep, JarvisActivityPanel } from './jarvis-activity-panel'
 import { type BrowserFeedPayload, JarvisBrowserFeed } from './jarvis-browser-feed';
 import { JarvisCommandInput } from './jarvis-command-input';
 import { JarvisHeroOrb, type JarvisVisualState } from './jarvis-hero-orb';
+import { JarvisMemoryPanel } from './jarvis-memory-panel';
 import { JarvisQuickCommands } from './jarvis-quick-commands';
 import { JarvisRemindersPanel } from './jarvis-reminders-panel';
 import { JarvisStatusHeadline } from './jarvis-status-headline';
@@ -94,11 +95,13 @@ export function JarvisCommandCenter({
   const [isBrowserFeedOpen, setIsBrowserFeedOpen] = useState(false);
   const [isRemindersOpen, setIsRemindersOpen] = useState(false);
   const [isTasksOpen, setIsTasksOpen] = useState(false);
+  const [isMemoryOpen, setIsMemoryOpen] = useState(false);
 
   // Smart Reminders live alert and telemetry badge state
   const [activeAlertReminder, setActiveAlertReminder] = useState<Reminder | null>(null);
   const [pendingRemindersCount, setPendingRemindersCount] = useState<number>(0);
   const [pendingTasksCount, setPendingTasksCount] = useState<number>(0);
+  const [memoryCount, setMemoryCount] = useState<number>(0);
 
   // Live browser feed state & auto-open ref
   const [browserFeed, setBrowserFeed] = useState<BrowserFeedPayload | null>(null);
@@ -134,16 +137,33 @@ export function JarvisCommandCenter({
     }
   }, []);
 
+  // Refresh neural memories count
+  const refreshMemoryCount = useCallback(async () => {
+    try {
+      const res = await fetch('/api/memory');
+      if (res.ok) {
+        const data = await res.json();
+        if (data.ok && Array.isArray(data.memories)) {
+          setMemoryCount(data.memories.length);
+        }
+      }
+    } catch {
+      // Ignore background telemetry errors
+    }
+  }, []);
+
   // Poll counts periodically
   useEffect(() => {
     refreshPendingCount();
     refreshTasksCount();
+    refreshMemoryCount();
     const interval = setInterval(() => {
       refreshPendingCount();
       refreshTasksCount();
+      refreshMemoryCount();
     }, 15000);
     return () => clearInterval(interval);
-  }, [refreshPendingCount, refreshTasksCount]);
+  }, [refreshPendingCount, refreshTasksCount, refreshMemoryCount]);
 
   // Request browser notification permission once
   useEffect(() => {
@@ -211,6 +231,9 @@ export function JarvisCommandCenter({
         }
       } else if (topic === 'jarvis.tasks') {
         refreshTasksCount();
+      } else if (topic === 'jarvis.memory') {
+        refreshMemoryCount();
+        playSfx('directive');
       }
     };
 
@@ -218,7 +241,7 @@ export function JarvisCommandCenter({
     return () => {
       room.off(RoomEvent.DataReceived, handleDataReceived);
     };
-  }, [room, playSfx, refreshPendingCount, refreshTasksCount]);
+  }, [room, playSfx, refreshPendingCount, refreshTasksCount, refreshMemoryCount]);
 
   // Snooze active alert reminder
   const handleAlertSnooze = useCallback(
@@ -467,6 +490,9 @@ export function JarvisCommandCenter({
         onToggleTasks={() => setIsTasksOpen((prev) => !prev)}
         isTasksOpen={isTasksOpen}
         tasksCount={pendingTasksCount}
+        onToggleMemory={() => setIsMemoryOpen((prev) => !prev)}
+        isMemoryOpen={isMemoryOpen}
+        memoryCount={memoryCount}
       />
 
       {/* 2. MAIN CENTER HERO AREA */}
@@ -502,6 +528,9 @@ export function JarvisCommandCenter({
           isTasksOpen={isTasksOpen}
           onToggleTasks={() => setIsTasksOpen((prev) => !prev)}
           pendingTasksCount={pendingTasksCount}
+          isMemoryOpen={isMemoryOpen}
+          onToggleMemory={() => setIsMemoryOpen((prev) => !prev)}
+          memoryCount={memoryCount}
           messageCount={messages.length}
           hasActiveTask={hasActiveTask}
           supportsVideoInput={supportsVideoInput}
@@ -575,6 +604,16 @@ export function JarvisCommandCenter({
         onClose={() => {
           setIsTasksOpen(false);
           refreshTasksCount();
+        }}
+        onActionSound={playSfx}
+      />
+
+      {/* Neural Memory Core Sliding HUD Panel */}
+      <JarvisMemoryPanel
+        isOpen={isMemoryOpen}
+        onClose={() => {
+          setIsMemoryOpen(false);
+          refreshMemoryCount();
         }}
         onActionSound={playSfx}
       />

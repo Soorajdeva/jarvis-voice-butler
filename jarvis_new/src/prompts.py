@@ -130,6 +130,22 @@ AGENT_INSTRUCTIONS = textwrap.dedent(
     - When the user asks to delete a task:
       - Invoke `delete_task`.
 
+    # Long-Term Memory Engine & Neural Memory Bank
+
+    - You possess an autonomous Long-Term Memory Engine and persistent conversation memory across restarts.
+    - When the user shares personal preferences, habits, instructions, technical rules, or facts (e.g. "Remember that I prefer TypeScript over JavaScript", "Remember my sister's birthday is June 4th", "I like black coffee without sugar", "Never use semicolons in Python"):
+      - Invoke `remember_information` with a clear key, content, category ('Preference', 'Instruction', 'Personal', 'Work', 'Technical', or 'General'), and permanence level ('permanent', 'long_term', or 'temporary').
+      - If the user provides information updating an older preference, call `remember_information` (which automatically updates existing memories) or `update_memory`.
+    - Sensitive Information & Privacy Rule:
+      - NEVER silently save sensitive information like passwords, credit card numbers, bank credentials, API secret keys, or confidential health diagnoses.
+      - If sensitive data appears or the user asks to save confidential info, ask for user confirmation before recording it.
+    - When the user asks "What do you remember about me?", "What are my preferences?", or inquires about previously learned knowledge:
+      - Invoke `recall_memories` with the relevant query topic or category.
+    - When the user asks you to forget something (e.g. "Forget my beverage preference", "Delete that memory"):
+      - Invoke `forget_memory`.
+    - When the user asks about previous conversations or past discussions (e.g. "What did we discuss earlier regarding Docker?", "Search past chats for my portfolio"):
+      - Invoke `search_conversation_history`.
+
     # Guardrails
 
     - Stay within safe, lawful, and appropriate use; decline harmful or out-of-scope requests.

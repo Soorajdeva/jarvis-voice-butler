@@ -19,6 +19,8 @@ from livekit.agents.beta.tools import EndCallTool
 from livekit.plugins import ai_coustics, google
 
 from browser import BrowserManager
+from memory import get_memory_service
+from memory_tools import MemoryTools
 from prompts import AGENT_INSTRUCTIONS
 from reminder_tools import ReminderTools
 from reminders import get_reminder_service
@@ -35,6 +37,7 @@ class Assistant(Agent):
         browser: BrowserManager | None = None,
         reminder_tools: ReminderTools | None = None,
         task_tools: TaskTools | None = None,
+        memory_tools: MemoryTools | None = None,
         *,
         llm: object | None = None,
     ) -> None:
@@ -42,6 +45,7 @@ class Assistant(Agent):
         self.browser_tools = BrowserTools(self.browser)
         self.reminder_tools = reminder_tools or ReminderTools()
         self.task_tools = task_tools or TaskTools()
+        self.memory_tools = memory_tools or MemoryTools()
         self._end_call_tool = EndCallTool(
             extra_description=(
                 "Only end the call after the user clearly says they are finished, "
@@ -68,6 +72,7 @@ class Assistant(Agent):
                 *self._end_call_tool.tools,
                 *self.reminder_tools.tools,
                 *self.task_tools.tools,
+                *self.memory_tools.tools,
             ],
         )
 
@@ -86,9 +91,11 @@ async def my_agent(ctx: JobContext):
     browser = BrowserManager(headless=False)
     ctx.add_shutdown_callback(browser.close)
 
-    # Reminder and Task services with LiveKit broadcast channel
+    # Reminder, Task, and Memory services with LiveKit broadcast channel
     reminder_service = get_reminder_service()
     task_service = get_task_service()
+    memory_service = get_memory_service()
+    active_conv = memory_service.create_conversation(title=f"Session {ctx.room.name[:8]}", topic="General")
 
     async def broadcast_packet(topic: str, payload_str: str) -> None:
         try:
@@ -103,6 +110,10 @@ async def my_agent(ctx: JobContext):
     )
     task_tools = TaskTools(
         service=task_service,
+        publish_callback=broadcast_packet,
+    )
+    memory_tools = MemoryTools(
+        service=memory_service,
         publish_callback=broadcast_packet,
     )
 
@@ -152,10 +163,11 @@ async def my_agent(ctx: JobContext):
         except Exception as exc:
             agent_logger.debug("Interrupt before text command failed: %s", exc)
 
-        # 2. Record message into chat context so it appears in transcript history
+        # 2. Record message into chat context and persistent conversation database
         try:
             user_msg = llm.ChatMessage(role="user", content=[text])
             session._conversation_item_added(user_msg)
+            memory_service.add_message(active_conv["id"], role="user", content=text)
         except Exception as exc:
             agent_logger.debug("Could not record conversation item: %s", exc)
 
@@ -232,6 +244,7 @@ async def my_agent(ctx: JobContext):
             browser=browser,
             reminder_tools=reminder_tools,
             task_tools=task_tools,
+            memory_tools=memory_tools,
         ),
         room=ctx.room,
         room_options=room_io.RoomOptions(
