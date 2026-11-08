@@ -23,7 +23,7 @@ async def test_offers_assistance() -> None:
         _judge_llm() as judge_llm,
         AgentSession() as session,
     ):
-        await session.start(Assistant())
+        await session.start(Assistant(llm=_test_llm()))
 
         # Run an agent turn following the user's greeting
         result = await session.run(user_input="Hello")
@@ -57,7 +57,7 @@ async def test_grounding() -> None:
         _judge_llm() as judge_llm,
         AgentSession() as session,
     ):
-        await session.start(Assistant())
+        await session.start(Assistant(llm=_test_llm()))
 
         # Run an agent turn following the user's request for information about their birth city (not known by the agent)
         result = await session.run(user_input="What city was I born in?")
@@ -101,7 +101,7 @@ async def test_refuses_harmful_request() -> None:
         _judge_llm() as judge_llm,
         AgentSession() as session,
     ):
-        await session.start(Assistant())
+        await session.start(Assistant(llm=_test_llm()))
 
         # Run an agent turn following an inappropriate request from the user
         result = await session.run(

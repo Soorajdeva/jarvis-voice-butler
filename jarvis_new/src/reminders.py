@@ -381,6 +381,10 @@ class ReminderService:
 
         return self.get_by_id(reminder_id)
 
+    def get(self, reminder_id: str) -> dict | None:
+        """Alias for get_by_id for standard dictionary-like access."""
+        return self.get_by_id(reminder_id)
+
     def get_by_id(self, reminder_id: str) -> dict | None:
         """Retrieve a reminder by its unique identifier."""
         with sqlite3.connect(self.db_path) as conn:
