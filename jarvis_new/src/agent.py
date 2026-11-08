@@ -20,6 +20,8 @@ from livekit.plugins import ai_coustics, google
 
 from browser import BrowserManager
 from prompts import AGENT_INSTRUCTIONS
+from reminder_tools import ReminderTools
+from reminders import get_reminder_service
 from tools import BrowserTools
 
 load_dotenv(".env.local")
@@ -29,11 +31,13 @@ class Assistant(Agent):
     def __init__(
         self,
         browser: BrowserManager | None = None,
+        reminder_tools: ReminderTools | None = None,
         *,
         llm: object | None = None,
     ) -> None:
         self.browser = browser or BrowserManager(headless=True)
         self.browser_tools = BrowserTools(self.browser)
+        self.reminder_tools = reminder_tools or ReminderTools()
         self._end_call_tool = EndCallTool(
             extra_description=(
                 "Only end the call after the user clearly says they are finished, "
@@ -54,18 +58,11 @@ class Assistant(Agent):
                 language="en-GB",
                 tool_response_scheduling=genai_types.FunctionResponseScheduling.WHEN_IDLE,
             ),
-            # To use a realtime model instead of a voice pipeline, replace the LLM
-            # with a RealtimeModel and remove the STT/TTS from the AgentSession
-            # (Note: This is for the OpenAI Realtime API. For other providers, see https://docs.livekit.io/agents/models/realtime/)
-            # 1. Install livekit-agents[openai]
-            # 2. Set OPENAI_API_KEY in .env.local
-            # 3. Add `from livekit.plugins import openai` to the top of this file
-            # 4. Replace the llm argument with:
-            #     llm=openai.realtime.RealtimeModel(voice="marin")
             instructions=AGENT_INSTRUCTIONS,
             tools=[
                 *self.browser_tools.tools,
                 *self._end_call_tool.tools,
+                *self.reminder_tools.tools,
             ],
         )
 
@@ -83,6 +80,21 @@ async def my_agent(ctx: JobContext):
 
     browser = BrowserManager(headless=False)
     ctx.add_shutdown_callback(browser.close)
+
+    # Reminder service and LiveKit broadcast channel
+    reminder_service = get_reminder_service()
+
+    async def broadcast_reminder_packet(topic: str, payload_str: str) -> None:
+        try:
+            if ctx.room and ctx.room.local_participant:
+                await ctx.room.local_participant.publish_data(payload_str, topic=topic)
+        except Exception as exc:
+            logging.getLogger("agent").debug("Failed publishing reminder packet: %s", exc)
+
+    reminder_tools = ReminderTools(
+        service=reminder_service,
+        publish_callback=broadcast_reminder_packet,
+    )
 
     # Broadcast live browser snapshots to the frontend HUD over LiveKit data channel
     async def publish_browser_feed(action_name: str, page) -> None:
@@ -185,9 +197,28 @@ async def my_agent(ctx: JobContext):
         ),
     )
 
+    # When a scheduled reminder triggers in APScheduler, notify HUD and announce via voice
+    async def on_reminder_triggered(reminder: dict) -> None:
+        logging.getLogger("agent").info("Reminder triggered: %s", reminder.get("title"))
+        payload = json.dumps({
+            "type": "reminder_alert",
+            "reminder": reminder,
+            "timestamp": int(time.time() * 1000),
+        })
+        await broadcast_reminder_packet("jarvis.reminders", payload)
+        try:
+            session.generate_reply(
+                user_input=f"Pardon the interruption, Sir, but this is a scheduled reminder: {reminder.get('title')}."
+            )
+        except Exception as exc:
+            logging.getLogger("agent").debug("Could not voice reminder alert: %s", exc)
+
+    reminder_service.on_trigger_callback = on_reminder_triggered
+    reminder_service.start()
+
     # Start the session, which initializes the voice pipeline and warms up the models
     await session.start(
-        agent=Assistant(browser),
+        agent=Assistant(browser=browser, reminder_tools=reminder_tools),
         room=ctx.room,
         room_options=room_io.RoomOptions(
             text_input=room_io.TextInputOptions(text_input_cb=handle_text_input),

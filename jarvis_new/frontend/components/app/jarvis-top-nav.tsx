@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { KeyRound, Lock, Power, Radio, Volume2, VolumeX } from 'lucide-react';
+import { Bell, KeyRound, Lock, Power, Radio, Volume2, VolumeX } from 'lucide-react';
 import { cn } from '@/lib/shadcn/utils';
 
 interface JarvisTopNavProps {
@@ -12,6 +12,9 @@ interface JarvisTopNavProps {
   onChangePassword?: () => void;
   isSfxEnabled?: boolean;
   onToggleSfx?: () => void;
+  onToggleReminders?: () => void;
+  isRemindersOpen?: boolean;
+  remindersCount?: number;
   className?: string;
 }
 
@@ -23,6 +26,9 @@ export function JarvisTopNav({
   onChangePassword,
   isSfxEnabled = true,
   onToggleSfx,
+  onToggleReminders,
+  isRemindersOpen = false,
+  remindersCount = 0,
   className,
 }: JarvisTopNavProps) {
   const [timeString, setTimeString] = useState<string>('');
@@ -107,6 +113,31 @@ export function JarvisTopNav({
           </span>
           <span className="tracking-wider">{statusText}</span>
         </div>
+
+        {/* Smart Reminders HUD Trigger */}
+        {onToggleReminders && (
+          <button
+            type="button"
+            onClick={onToggleReminders}
+            aria-label="Toggle Smart Reminders panel"
+            aria-expanded={isRemindersOpen}
+            title="Open Smart Reminders (IST)"
+            className={cn(
+              'relative flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-xs transition-all duration-200 select-none',
+              isRemindersOpen
+                ? 'border-cyan-400 bg-cyan-950/60 text-cyan-200 shadow-[0_0_12px_rgba(0,240,255,0.4)]'
+                : 'border-cyan-500/30 bg-cyan-950/20 text-cyan-300 hover:border-cyan-400 hover:bg-cyan-950/40 hover:text-cyan-100'
+            )}
+          >
+            <Bell className="size-3 text-cyan-400" />
+            <span className="hidden tracking-wider sm:inline">REMINDERS</span>
+            {remindersCount > 0 && (
+              <span className="flex size-4 items-center justify-center rounded-full bg-cyan-500 font-mono text-[9px] font-bold text-black shadow-[0_0_8px_#00f0ff]">
+                {remindersCount}
+              </span>
+            )}
+          </button>
+        )}
 
         {/* Cybernetic SFX Audio Toggle */}
         {onToggleSfx && (

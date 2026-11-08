@@ -4,6 +4,7 @@ import React from 'react';
 import { Track } from 'livekit-client';
 import {
   Activity,
+  Bell,
   Camera,
   Globe,
   Loader2,
@@ -22,6 +23,9 @@ interface JarvisVoiceControlsProps {
   isActivityOpen: boolean;
   isBrowserFeedOpen?: boolean;
   hasBrowserFeed?: boolean;
+  isRemindersOpen?: boolean;
+  onToggleReminders?: () => void;
+  pendingRemindersCount?: number;
   messageCount?: number;
   hasActiveTask?: boolean;
   onToggleTranscript: () => void;
@@ -39,6 +43,9 @@ export function JarvisVoiceControls({
   isActivityOpen,
   isBrowserFeedOpen = false,
   hasBrowserFeed = false,
+  isRemindersOpen = false,
+  onToggleReminders,
+  pendingRemindersCount = 0,
   messageCount = 0,
   hasActiveTask = false,
   onToggleTranscript,
@@ -291,6 +298,35 @@ export function JarvisVoiceControls({
           </span>
         )}
       </button>
+
+      {/* Smart Reminders HUD Toggle */}
+      {onToggleReminders && (
+        <button
+          type="button"
+          onClick={() => {
+            onActionSound?.('click');
+            onToggleReminders();
+          }}
+          aria-label="Toggle Smart Reminders"
+          aria-expanded={isRemindersOpen}
+          aria-haspopup="dialog"
+          title={isRemindersOpen ? 'Close Reminders Panel' : 'Open Smart Reminders'}
+          className={cn(
+            'relative flex size-11 items-center justify-center rounded-xl border transition-all duration-300',
+            'backdrop-blur-md focus-visible:ring-2 focus-visible:ring-cyan-400 focus-visible:outline-none',
+            isRemindersOpen
+              ? 'border-cyan-400/80 bg-cyan-950/60 text-cyan-200 shadow-[0_0_15px_rgba(0,240,255,0.25)]'
+              : 'border-cyan-500/20 bg-black/40 text-slate-400 hover:border-cyan-500/40 hover:bg-cyan-950/20 hover:text-cyan-300'
+          )}
+        >
+          <Bell className="size-4" />
+          {pendingRemindersCount > 0 && !isRemindersOpen && (
+            <span className="absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full bg-cyan-500 font-mono text-[9px] font-bold text-black shadow-[0_0_6px_#00f0ff]">
+              {pendingRemindersCount}
+            </span>
+          )}
+        </button>
+      )}
 
       {/* Far Right Control: Browser Feed Mirror Toggle */}
       {onToggleBrowserFeed && (

@@ -96,6 +96,22 @@ AGENT_INSTRUCTIONS = textwrap.dedent(
     - If the user asks to log out, clear cookies, wipe browser session data, or reset their browser memory, invoke clear_browser_session.
     - After calling clear_browser_session, inform the user that their stored web session and cookies have been cleared.
 
+    # Smart Reminder System
+
+    - You have a built-in Smart Reminder System that stores and schedules reminders in local time (IST, Asia/Kolkata).
+    - When the user asks to be reminded (e.g. "Remind me to call Amma at 7 PM", "Remind me to exercise every day at 6 AM", "Remind me in 15 minutes to drink water"):
+      - ALWAYS invoke the `create_reminder` tool with the user's directive.
+      - NEVER pretend or simulate scheduling a reminder in conversation. You must call `create_reminder`.
+      - If the user's request lacks a specific time or date (e.g. "Remind me to buy groceries"), ask them politely when they would like to be reminded before scheduling.
+    - When the user asks to view reminders (e.g. "Show my reminders", "What are my reminders for today?", "Any pending tasks?"):
+      - Invoke the `list_reminders` tool with the appropriate view (e.g. 'today', 'pending', 'upcoming', 'all').
+    - When the user asks to snooze or delay a reminder (e.g. "Snooze my next reminder by 10 minutes", "Snooze that for 15 minutes"):
+      - Invoke `snooze_reminder`.
+    - When the user completes a task or asks to mark it done (e.g. "Mark the reminder as finished", "I called Amma, mark it done"):
+      - Invoke `complete_reminder`.
+    - When the user asks to cancel or remove a reminder (e.g. "Delete the reminder to call Amma"):
+      - Invoke `delete_reminder`.
+
     # Guardrails
 
     - Stay within safe, lawful, and appropriate use; decline harmful or out-of-scope requests.

@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { RoomEvent, Track } from 'livekit-client';
+import { Bell, Check, X } from 'lucide-react';
 import {
   type TrackReference,
   useChat,
@@ -13,12 +14,14 @@ import {
   useVoiceAssistant,
 } from '@livekit/components-react';
 import { useJarvisSfx } from '@/hooks/use-jarvis-sfx';
+import type { Reminder } from '@/lib/reminders-db';
 import { cn } from '@/lib/shadcn/utils';
 import { type ActivityStep, JarvisActivityPanel } from './jarvis-activity-panel';
 import { type BrowserFeedPayload, JarvisBrowserFeed } from './jarvis-browser-feed';
 import { JarvisCommandInput } from './jarvis-command-input';
 import { JarvisHeroOrb, type JarvisVisualState } from './jarvis-hero-orb';
 import { JarvisQuickCommands } from './jarvis-quick-commands';
+import { JarvisRemindersPanel } from './jarvis-reminders-panel';
 import { JarvisStatusHeadline } from './jarvis-status-headline';
 import { JarvisSystemStatus } from './jarvis-system-status';
 import { JarvisTopNav } from './jarvis-top-nav';
@@ -88,12 +91,48 @@ export function JarvisCommandCenter({
   const [isTranscriptOpen, setIsTranscriptOpen] = useState(false);
   const [isActivityOpen, setIsActivityOpen] = useState(false);
   const [isBrowserFeedOpen, setIsBrowserFeedOpen] = useState(false);
+  const [isRemindersOpen, setIsRemindersOpen] = useState(false);
+
+  // Smart Reminders live alert and telemetry badge state
+  const [activeAlertReminder, setActiveAlertReminder] = useState<Reminder | null>(null);
+  const [pendingRemindersCount, setPendingRemindersCount] = useState<number>(0);
 
   // Live browser feed state & auto-open ref
   const [browserFeed, setBrowserFeed] = useState<BrowserFeedPayload | null>(null);
   const hasAutoOpenedFeedRef = useRef(false);
 
-  // Listen to LiveKit RTC custom data packets for the browser feed
+  // Refresh pending count
+  const refreshPendingCount = useCallback(async () => {
+    try {
+      const res = await fetch('/api/reminders?view=pending');
+      if (res.ok) {
+        const data = await res.json();
+        if (data.ok && Array.isArray(data.reminders)) {
+          setPendingRemindersCount(data.reminders.length);
+        }
+      }
+    } catch {
+      // Ignore background telemetry errors
+    }
+  }, []);
+
+  // Poll count periodically
+  useEffect(() => {
+    refreshPendingCount();
+    const interval = setInterval(refreshPendingCount, 15000);
+    return () => clearInterval(interval);
+  }, [refreshPendingCount]);
+
+  // Request browser notification permission once
+  useEffect(() => {
+    if (typeof window !== 'undefined' && 'Notification' in window) {
+      if (Notification.permission === 'default') {
+        Notification.requestPermission().catch(() => {});
+      }
+    }
+  }, []);
+
+  // Listen to LiveKit RTC custom data packets for browser feed and reminders
   useEffect(() => {
     if (!room) return;
 
@@ -116,6 +155,38 @@ export function JarvisCommandCenter({
         } catch (err) {
           console.error('Failed to parse jarvis.browser.feed packet:', err);
         }
+      } else if (topic === 'jarvis.reminders') {
+        try {
+          const str = new TextDecoder().decode(payload);
+          const data = JSON.parse(str);
+
+          if (data.type === 'reminder_alert' && data.reminder) {
+            const rem = data.reminder as Reminder;
+            setActiveAlertReminder(rem);
+            playSfx('directive');
+
+            // Trigger Desktop Notification if permitted
+            if (
+              typeof window !== 'undefined' &&
+              'Notification' in window &&
+              Notification.permission === 'granted'
+            ) {
+              try {
+                new Notification(`JARVIS Directive: ${rem.title}`, {
+                  body: `${rem.category} · Priority: ${rem.priority}`,
+                  icon: '/favicon.ico',
+                });
+              } catch (e) {
+                console.debug('Desktop notification error:', e);
+              }
+            }
+          }
+
+          // Any reminder event updates badge count
+          refreshPendingCount();
+        } catch (err) {
+          console.error('Failed to parse jarvis.reminders packet:', err);
+        }
       }
     };
 
@@ -123,7 +194,46 @@ export function JarvisCommandCenter({
     return () => {
       room.off(RoomEvent.DataReceived, handleDataReceived);
     };
-  }, [room]);
+  }, [room, playSfx, refreshPendingCount]);
+
+  // Snooze active alert reminder
+  const handleAlertSnooze = useCallback(
+    async (minutes: number) => {
+      if (!activeAlertReminder) return;
+      try {
+        await fetch(`/api/reminders/${activeAlertReminder.id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'snooze', minutes }),
+        });
+        playSfx('directive');
+      } catch (err) {
+        console.error('Failed snoozing active alert:', err);
+      } finally {
+        setActiveAlertReminder(null);
+        refreshPendingCount();
+      }
+    },
+    [activeAlertReminder, playSfx, refreshPendingCount]
+  );
+
+  // Complete active alert reminder
+  const handleAlertComplete = useCallback(async () => {
+    if (!activeAlertReminder) return;
+    try {
+      await fetch(`/api/reminders/${activeAlertReminder.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'complete' }),
+      });
+      playSfx('success');
+    } catch (err) {
+      console.error('Failed completing active alert:', err);
+    } finally {
+      setActiveAlertReminder(null);
+      refreshPendingCount();
+    }
+  }, [activeAlertReminder, playSfx, refreshPendingCount]);
 
   // Success / error transient states
   const [transientState, setTransientState] = useState<JarvisVisualState | null>(null);
@@ -161,6 +271,8 @@ export function JarvisCommandCenter({
         setIsTranscriptOpen(false);
         setIsActivityOpen(false);
         setIsBrowserFeedOpen(false);
+        setIsRemindersOpen(false);
+        setActiveAlertReminder(null);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -324,6 +436,9 @@ export function JarvisCommandCenter({
         onChangePassword={onChangePassword}
         isSfxEnabled={isSfxEnabled}
         onToggleSfx={toggleSfx}
+        onToggleReminders={() => setIsRemindersOpen((prev) => !prev)}
+        isRemindersOpen={isRemindersOpen}
+        remindersCount={pendingRemindersCount}
       />
 
       {/* 2. MAIN CENTER HERO AREA */}
@@ -353,6 +468,9 @@ export function JarvisCommandCenter({
           isActivityOpen={isActivityOpen}
           isBrowserFeedOpen={isBrowserFeedOpen}
           hasBrowserFeed={Boolean(browserFeed)}
+          isRemindersOpen={isRemindersOpen}
+          onToggleReminders={() => setIsRemindersOpen((prev) => !prev)}
+          pendingRemindersCount={pendingRemindersCount}
           messageCount={messages.length}
           hasActiveTask={hasActiveTask}
           supportsVideoInput={supportsVideoInput}
@@ -409,6 +527,86 @@ export function JarvisCommandCenter({
         isOpen={isActivityOpen}
         onClose={() => setIsActivityOpen(false)}
       />
+
+      {/* Smart Reminders Sliding HUD Panel */}
+      <JarvisRemindersPanel
+        isOpen={isRemindersOpen}
+        onClose={() => {
+          setIsRemindersOpen(false);
+          refreshPendingCount();
+        }}
+        onActionSound={playSfx}
+      />
+
+      {/* 5. LIVE REMINDER IN-APP HUD ALERT */}
+      {activeAlertReminder && (
+        <div className="animate-in slide-in-from-top-4 fixed top-20 right-4 z-60 w-full max-w-sm duration-300 md:right-8">
+          <div className="relative rounded-2xl border border-cyan-400/60 bg-slate-950/95 p-4 shadow-[0_0_30px_rgba(0,240,255,0.3)] backdrop-blur-xl">
+            <div className="flex items-start justify-between gap-2.5">
+              <div className="flex items-center gap-2.5">
+                <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-cyan-400 bg-cyan-950/60 text-cyan-300 shadow-[0_0_12px_#00f0ff]">
+                  <Bell className="size-4.5 animate-bounce" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-mono text-[10px] font-bold tracking-wider text-cyan-400 uppercase">
+                      REMINDER ALERT
+                    </span>
+                    <span className="py-0.2 rounded bg-cyan-950/80 px-1.5 font-mono text-[9px] text-cyan-300">
+                      {activeAlertReminder.category}
+                    </span>
+                  </div>
+                  <h4 className="font-mono text-sm font-bold text-slate-100">
+                    {activeAlertReminder.title}
+                  </h4>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveAlertReminder(null)}
+                className="text-slate-500 hover:text-slate-300"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+
+            {activeAlertReminder.description && (
+              <p className="mt-2 font-mono text-xs text-slate-400">
+                {activeAlertReminder.description}
+              </p>
+            )}
+
+            <div className="mt-3.5 flex items-center justify-between border-t border-slate-800/80 pt-2.5">
+              <div className="flex items-center gap-1">
+                <span className="mr-1 font-mono text-[10px] text-slate-500">Snooze:</span>
+                <button
+                  type="button"
+                  onClick={() => handleAlertSnooze(5)}
+                  className="rounded border border-slate-800 bg-slate-900 px-2 py-1 font-mono text-[10px] text-slate-300 hover:border-cyan-400 hover:text-cyan-200"
+                >
+                  +5m
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleAlertSnooze(10)}
+                  className="rounded border border-slate-800 bg-slate-900 px-2 py-1 font-mono text-[10px] text-slate-300 hover:border-cyan-400 hover:text-cyan-200"
+                >
+                  +10m
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleAlertComplete}
+                className="flex items-center gap-1.5 rounded-lg border border-emerald-500/50 bg-emerald-950/60 px-3 py-1 font-mono text-xs font-semibold text-emerald-300 shadow-[0_0_10px_rgba(16,185,129,0.2)] hover:border-emerald-400 hover:bg-emerald-950/90"
+              >
+                <Check className="size-3" />
+                <span>COMPLETE</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
