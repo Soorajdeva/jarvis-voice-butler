@@ -22,6 +22,8 @@ from browser import BrowserManager
 from prompts import AGENT_INSTRUCTIONS
 from reminder_tools import ReminderTools
 from reminders import get_reminder_service
+from task_tools import TaskTools
+from tasks import get_task_service
 from tools import BrowserTools
 
 load_dotenv(".env.local")
@@ -32,12 +34,14 @@ class Assistant(Agent):
         self,
         browser: BrowserManager | None = None,
         reminder_tools: ReminderTools | None = None,
+        task_tools: TaskTools | None = None,
         *,
         llm: object | None = None,
     ) -> None:
         self.browser = browser or BrowserManager(headless=True)
         self.browser_tools = BrowserTools(self.browser)
         self.reminder_tools = reminder_tools or ReminderTools()
+        self.task_tools = task_tools or TaskTools()
         self._end_call_tool = EndCallTool(
             extra_description=(
                 "Only end the call after the user clearly says they are finished, "
@@ -63,6 +67,7 @@ class Assistant(Agent):
                 *self.browser_tools.tools,
                 *self._end_call_tool.tools,
                 *self.reminder_tools.tools,
+                *self.task_tools.tools,
             ],
         )
 
@@ -81,19 +86,24 @@ async def my_agent(ctx: JobContext):
     browser = BrowserManager(headless=False)
     ctx.add_shutdown_callback(browser.close)
 
-    # Reminder service and LiveKit broadcast channel
+    # Reminder and Task services with LiveKit broadcast channel
     reminder_service = get_reminder_service()
+    task_service = get_task_service()
 
-    async def broadcast_reminder_packet(topic: str, payload_str: str) -> None:
+    async def broadcast_packet(topic: str, payload_str: str) -> None:
         try:
             if ctx.room and ctx.room.local_participant:
                 await ctx.room.local_participant.publish_data(payload_str, topic=topic)
         except Exception as exc:
-            logging.getLogger("agent").debug("Failed publishing reminder packet: %s", exc)
+            logging.getLogger("agent").debug("Failed publishing %s packet: %s", topic, exc)
 
     reminder_tools = ReminderTools(
         service=reminder_service,
-        publish_callback=broadcast_reminder_packet,
+        publish_callback=broadcast_packet,
+    )
+    task_tools = TaskTools(
+        service=task_service,
+        publish_callback=broadcast_packet,
     )
 
     # Broadcast live browser snapshots to the frontend HUD over LiveKit data channel
@@ -205,7 +215,7 @@ async def my_agent(ctx: JobContext):
             "reminder": reminder,
             "timestamp": int(time.time() * 1000),
         })
-        await broadcast_reminder_packet("jarvis.reminders", payload)
+        await broadcast_packet("jarvis.reminders", payload)
         try:
             session.generate_reply(
                 user_input=f"Pardon the interruption, Sir, but this is a scheduled reminder: {reminder.get('title')}."
@@ -218,7 +228,11 @@ async def my_agent(ctx: JobContext):
 
     # Start the session, which initializes the voice pipeline and warms up the models
     await session.start(
-        agent=Assistant(browser=browser, reminder_tools=reminder_tools),
+        agent=Assistant(
+            browser=browser,
+            reminder_tools=reminder_tools,
+            task_tools=task_tools,
+        ),
         room=ctx.room,
         room_options=room_io.RoomOptions(
             text_input=room_io.TextInputOptions(text_input_cb=handle_text_input),

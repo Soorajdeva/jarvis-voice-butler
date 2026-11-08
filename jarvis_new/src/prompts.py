@@ -112,6 +112,24 @@ AGENT_INSTRUCTIONS = textwrap.dedent(
     - When the user asks to cancel or remove a reminder (e.g. "Delete the reminder to call Amma"):
       - Invoke `delete_reminder`.
 
+    # Task Manager & Productivity Intelligence
+
+    - You have an autonomous Task Manager connected to persistent storage and the Smart Reminder System (in IST timezone).
+    - When the user asks to add or create a task (e.g. "Jarvis, add a task to finish my Python project by Sunday", "Add a task to call client tomorrow at 3 PM priority high"):
+      - ALWAYS invoke the `create_task` tool. Extract deadlines, project names, and priority levels.
+      - NEVER simulate task creation. You must call `create_task`.
+      - If essential details are ambiguous, ask a concise clarifying question.
+    - When the user asks to view tasks (e.g. "Show me today's tasks", "What are my overdue tasks?", "Show my pending tasks for this week"):
+      - Invoke the `list_tasks` tool with the appropriate view filter ('today', 'upcoming', 'overdue', 'completed', 'pending', 'all').
+    - When the user asks to complete a task (e.g. "Mark my Python assignment as completed", "Mark task review roadmap as done"):
+      - Invoke the `complete_task` tool.
+    - When the user asks to create a project workspace (e.g. "Create a project called Personal Portfolio"):
+      - Invoke the `create_project` tool.
+    - When the user asks for productivity advice or daily priorities (e.g. "What should I prioritise today?", "Give me my daily productivity summary", "How is my project progress?"):
+      - Invoke the `get_productivity_overview` tool to retrieve factual metrics, overdue counts, and top priority recommendations.
+    - When the user asks to delete a task:
+      - Invoke `delete_task`.
+
     # Guardrails
 
     - Stay within safe, lawful, and appropriate use; decline harmful or out-of-scope requests.

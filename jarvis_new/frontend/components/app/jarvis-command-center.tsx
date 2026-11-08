@@ -24,6 +24,7 @@ import { JarvisQuickCommands } from './jarvis-quick-commands';
 import { JarvisRemindersPanel } from './jarvis-reminders-panel';
 import { JarvisStatusHeadline } from './jarvis-status-headline';
 import { JarvisSystemStatus } from './jarvis-system-status';
+import { JarvisTasksPanel } from './jarvis-tasks-panel';
 import { JarvisTopNav } from './jarvis-top-nav';
 import { JarvisTranscript } from './jarvis-transcript';
 import { JarvisVisionPip } from './jarvis-vision-pip';
@@ -92,16 +93,18 @@ export function JarvisCommandCenter({
   const [isActivityOpen, setIsActivityOpen] = useState(false);
   const [isBrowserFeedOpen, setIsBrowserFeedOpen] = useState(false);
   const [isRemindersOpen, setIsRemindersOpen] = useState(false);
+  const [isTasksOpen, setIsTasksOpen] = useState(false);
 
   // Smart Reminders live alert and telemetry badge state
   const [activeAlertReminder, setActiveAlertReminder] = useState<Reminder | null>(null);
   const [pendingRemindersCount, setPendingRemindersCount] = useState<number>(0);
+  const [pendingTasksCount, setPendingTasksCount] = useState<number>(0);
 
   // Live browser feed state & auto-open ref
   const [browserFeed, setBrowserFeed] = useState<BrowserFeedPayload | null>(null);
   const hasAutoOpenedFeedRef = useRef(false);
 
-  // Refresh pending count
+  // Refresh pending reminders count
   const refreshPendingCount = useCallback(async () => {
     try {
       const res = await fetch('/api/reminders?view=pending');
@@ -116,12 +119,31 @@ export function JarvisCommandCenter({
     }
   }, []);
 
-  // Poll count periodically
+  // Refresh pending tasks count
+  const refreshTasksCount = useCallback(async () => {
+    try {
+      const res = await fetch('/api/tasks?view=pending');
+      if (res.ok) {
+        const data = await res.json();
+        if (data.ok && Array.isArray(data.tasks)) {
+          setPendingTasksCount(data.tasks.length);
+        }
+      }
+    } catch {
+      // Ignore background telemetry errors
+    }
+  }, []);
+
+  // Poll counts periodically
   useEffect(() => {
     refreshPendingCount();
-    const interval = setInterval(refreshPendingCount, 15000);
+    refreshTasksCount();
+    const interval = setInterval(() => {
+      refreshPendingCount();
+      refreshTasksCount();
+    }, 15000);
     return () => clearInterval(interval);
-  }, [refreshPendingCount]);
+  }, [refreshPendingCount, refreshTasksCount]);
 
   // Request browser notification permission once
   useEffect(() => {
@@ -187,6 +209,8 @@ export function JarvisCommandCenter({
         } catch (err) {
           console.error('Failed to parse jarvis.reminders packet:', err);
         }
+      } else if (topic === 'jarvis.tasks') {
+        refreshTasksCount();
       }
     };
 
@@ -194,7 +218,7 @@ export function JarvisCommandCenter({
     return () => {
       room.off(RoomEvent.DataReceived, handleDataReceived);
     };
-  }, [room, playSfx, refreshPendingCount]);
+  }, [room, playSfx, refreshPendingCount, refreshTasksCount]);
 
   // Snooze active alert reminder
   const handleAlertSnooze = useCallback(
@@ -272,6 +296,7 @@ export function JarvisCommandCenter({
         setIsActivityOpen(false);
         setIsBrowserFeedOpen(false);
         setIsRemindersOpen(false);
+        setIsTasksOpen(false);
         setActiveAlertReminder(null);
       }
     };
@@ -439,6 +464,9 @@ export function JarvisCommandCenter({
         onToggleReminders={() => setIsRemindersOpen((prev) => !prev)}
         isRemindersOpen={isRemindersOpen}
         remindersCount={pendingRemindersCount}
+        onToggleTasks={() => setIsTasksOpen((prev) => !prev)}
+        isTasksOpen={isTasksOpen}
+        tasksCount={pendingTasksCount}
       />
 
       {/* 2. MAIN CENTER HERO AREA */}
@@ -471,6 +499,9 @@ export function JarvisCommandCenter({
           isRemindersOpen={isRemindersOpen}
           onToggleReminders={() => setIsRemindersOpen((prev) => !prev)}
           pendingRemindersCount={pendingRemindersCount}
+          isTasksOpen={isTasksOpen}
+          onToggleTasks={() => setIsTasksOpen((prev) => !prev)}
+          pendingTasksCount={pendingTasksCount}
           messageCount={messages.length}
           hasActiveTask={hasActiveTask}
           supportsVideoInput={supportsVideoInput}
@@ -534,6 +565,16 @@ export function JarvisCommandCenter({
         onClose={() => {
           setIsRemindersOpen(false);
           refreshPendingCount();
+        }}
+        onActionSound={playSfx}
+      />
+
+      {/* Task Manager Sliding HUD Panel */}
+      <JarvisTasksPanel
+        isOpen={isTasksOpen}
+        onClose={() => {
+          setIsTasksOpen(false);
+          refreshTasksCount();
         }}
         onActionSound={playSfx}
       />

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Bell, KeyRound, Lock, Power, Radio, Volume2, VolumeX } from 'lucide-react';
+import { Bell, KeyRound, ListTodo, Lock, Power, Radio, Volume2, VolumeX } from 'lucide-react';
 import { cn } from '@/lib/shadcn/utils';
 
 interface JarvisTopNavProps {
@@ -15,6 +15,9 @@ interface JarvisTopNavProps {
   onToggleReminders?: () => void;
   isRemindersOpen?: boolean;
   remindersCount?: number;
+  onToggleTasks?: () => void;
+  isTasksOpen?: boolean;
+  tasksCount?: number;
   className?: string;
 }
 
@@ -29,6 +32,9 @@ export function JarvisTopNav({
   onToggleReminders,
   isRemindersOpen = false,
   remindersCount = 0,
+  onToggleTasks,
+  isTasksOpen = false,
+  tasksCount = 0,
   className,
 }: JarvisTopNavProps) {
   const [timeString, setTimeString] = useState<string>('');
@@ -134,6 +140,31 @@ export function JarvisTopNav({
             {remindersCount > 0 && (
               <span className="flex size-4 items-center justify-center rounded-full bg-cyan-500 font-mono text-[9px] font-bold text-black shadow-[0_0_8px_#00f0ff]">
                 {remindersCount}
+              </span>
+            )}
+          </button>
+        )}
+
+        {/* Task Manager HUD Trigger */}
+        {onToggleTasks && (
+          <button
+            type="button"
+            onClick={onToggleTasks}
+            aria-label="Toggle Task Manager panel"
+            aria-expanded={isTasksOpen}
+            title="Open Task Manager"
+            className={cn(
+              'relative flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-xs transition-all duration-200 select-none',
+              isTasksOpen
+                ? 'border-cyan-400 bg-cyan-950/60 text-cyan-200 shadow-[0_0_12px_rgba(0,240,255,0.4)]'
+                : 'border-cyan-500/30 bg-cyan-950/20 text-cyan-300 hover:border-cyan-400 hover:bg-cyan-950/40 hover:text-cyan-100'
+            )}
+          >
+            <ListTodo className="size-3 text-cyan-400" />
+            <span className="hidden tracking-wider sm:inline">TASKS</span>
+            {tasksCount > 0 && (
+              <span className="flex size-4 items-center justify-center rounded-full bg-teal-400 font-mono text-[9px] font-bold text-black shadow-[0_0_8px_#14b8a6]">
+                {tasksCount}
               </span>
             )}
           </button>

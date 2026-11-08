@@ -7,6 +7,7 @@ import {
   Bell,
   Camera,
   Globe,
+  ListTodo,
   Loader2,
   MessageSquare,
   Mic,
@@ -26,6 +27,9 @@ interface JarvisVoiceControlsProps {
   isRemindersOpen?: boolean;
   onToggleReminders?: () => void;
   pendingRemindersCount?: number;
+  isTasksOpen?: boolean;
+  onToggleTasks?: () => void;
+  pendingTasksCount?: number;
   messageCount?: number;
   hasActiveTask?: boolean;
   onToggleTranscript: () => void;
@@ -46,6 +50,9 @@ export function JarvisVoiceControls({
   isRemindersOpen = false,
   onToggleReminders,
   pendingRemindersCount = 0,
+  isTasksOpen = false,
+  onToggleTasks,
+  pendingTasksCount = 0,
   messageCount = 0,
   hasActiveTask = false,
   onToggleTranscript,
@@ -323,6 +330,35 @@ export function JarvisVoiceControls({
           {pendingRemindersCount > 0 && !isRemindersOpen && (
             <span className="absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full bg-cyan-500 font-mono text-[9px] font-bold text-black shadow-[0_0_6px_#00f0ff]">
               {pendingRemindersCount}
+            </span>
+          )}
+        </button>
+      )}
+
+      {/* Task Manager HUD Toggle */}
+      {onToggleTasks && (
+        <button
+          type="button"
+          onClick={() => {
+            onActionSound?.('click');
+            onToggleTasks();
+          }}
+          aria-label="Toggle Task Manager"
+          aria-expanded={isTasksOpen}
+          aria-haspopup="dialog"
+          title={isTasksOpen ? 'Close Task Manager' : 'Open Task Manager'}
+          className={cn(
+            'relative flex size-11 items-center justify-center rounded-xl border transition-all duration-300',
+            'backdrop-blur-md focus-visible:ring-2 focus-visible:ring-cyan-400 focus-visible:outline-none',
+            isTasksOpen
+              ? 'border-cyan-400/80 bg-cyan-950/60 text-cyan-200 shadow-[0_0_15px_rgba(0,240,255,0.25)]'
+              : 'border-cyan-500/20 bg-black/40 text-slate-400 hover:border-cyan-500/40 hover:bg-cyan-950/20 hover:text-cyan-300'
+          )}
+        >
+          <ListTodo className="size-4" />
+          {pendingTasksCount > 0 && !isTasksOpen && (
+            <span className="absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full bg-teal-400 font-mono text-[9px] font-bold text-black shadow-[0_0_6px_#14b8a6]">
+              {pendingTasksCount}
             </span>
           )}
         </button>
