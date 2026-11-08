@@ -1,0 +1,251 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+export type SfxType = 'online' | 'success' | 'click' | 'directive' | 'error' | 'toggle';
+
+const STORAGE_KEY = 'jarvis_sfx_enabled';
+
+export function useJarvisSfx() {
+  const [isSfxEnabled, setIsSfxEnabled] = useState<boolean>(true);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+
+  // Load persistence preference from localStorage
+  useEffect(() => {
+    try {
+      const stored = localStorage.getItem(STORAGE_KEY);
+      if (stored !== null) {
+        setIsSfxEnabled(stored === 'true');
+      }
+    } catch {
+      // Ignore localStorage read errors in restricted contexts
+    }
+  }, []);
+
+  const toggleSfx = useCallback(() => {
+    setIsSfxEnabled((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(STORAGE_KEY, String(next));
+      } catch {
+        // Ignore localStorage write errors
+      }
+      return next;
+    });
+  }, []);
+
+  // Initialize or resume Web Audio Context lazily
+  const getAudioContext = useCallback((): AudioContext | null => {
+    if (typeof window === 'undefined') return null;
+
+    if (!audioCtxRef.current) {
+      const AudioCtxClass =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtxClass) return null;
+      audioCtxRef.current = new AudioCtxClass();
+    }
+
+    if (audioCtxRef.current.state === 'suspended') {
+      void audioCtxRef.current.resume();
+    }
+
+    return audioCtxRef.current;
+  }, []);
+
+  // Pre-unlock AudioContext on first user interaction
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const unlockAudio = () => {
+      const ctx = getAudioContext();
+      if (ctx && ctx.state === 'suspended') {
+        void ctx.resume();
+      }
+    };
+
+    window.addEventListener('click', unlockAudio, { once: true, passive: true });
+    window.addEventListener('keydown', unlockAudio, { once: true, passive: true });
+    window.addEventListener('touchstart', unlockAudio, { once: true, passive: true });
+
+    return () => {
+      window.removeEventListener('click', unlockAudio);
+      window.removeEventListener('keydown', unlockAudio);
+      window.removeEventListener('touchstart', unlockAudio);
+    };
+  }, [getAudioContext]);
+
+  const playSfx = useCallback(
+    (type: SfxType) => {
+      if (!isSfxEnabled) return;
+
+      const ctx = getAudioContext();
+      if (!ctx) return;
+
+      const now = ctx.currentTime;
+      const masterGain = ctx.createGain();
+      masterGain.connect(ctx.destination);
+
+      switch (type) {
+        case 'online': {
+          // Ascending cybernetic chime: C5 (523Hz) -> E5 (659Hz) -> G5 (784Hz) -> C6 (1046Hz)
+          const freqs = [523.25, 659.25, 783.99, 1046.5];
+          masterGain.gain.setValueAtTime(0.08, now);
+
+          freqs.forEach((freq, idx) => {
+            const osc = ctx.createOscillator();
+            const noteGain = ctx.createGain();
+            const noteStart = now + idx * 0.07;
+            const noteDuration = 0.22;
+
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, noteStart);
+
+            noteGain.gain.setValueAtTime(0, noteStart);
+            noteGain.gain.linearRampToValueAtTime(0.3, noteStart + 0.015);
+            noteGain.gain.exponentialRampToValueAtTime(0.001, noteStart + noteDuration);
+
+            osc.connect(noteGain);
+            noteGain.connect(masterGain);
+
+            osc.start(noteStart);
+            osc.stop(noteStart + noteDuration);
+          });
+          break;
+        }
+
+        case 'success': {
+          // Pristine harmonic chord ping: 880Hz + 1320Hz with soft exponential decay
+          masterGain.gain.setValueAtTime(0.07, now);
+          const freqs = [880, 1320];
+
+          freqs.forEach((freq) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            const duration = 0.28;
+
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, now);
+            osc.frequency.exponentialRampToValueAtTime(freq * 1.05, now + 0.08);
+
+            gain.gain.setValueAtTime(0.25, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+            osc.connect(gain);
+            gain.connect(masterGain);
+
+            osc.start(now);
+            osc.stop(now + duration);
+          });
+          break;
+        }
+
+        case 'directive': {
+          // Fast futuristic cybernetic pulse sweep: 600Hz -> 1250Hz
+          masterGain.gain.setValueAtTime(0.09, now);
+          const osc = ctx.createOscillator();
+          const filter = ctx.createBiquadFilter();
+          const gain = ctx.createGain();
+          const duration = 0.12;
+
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(600, now);
+          osc.frequency.exponentialRampToValueAtTime(1250, now + duration);
+
+          filter.type = 'bandpass';
+          filter.frequency.setValueAtTime(950, now);
+          filter.Q.setValueAtTime(2.5, now);
+
+          gain.gain.setValueAtTime(0.3, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+          osc.connect(filter);
+          filter.connect(gain);
+          gain.connect(masterGain);
+
+          osc.start(now);
+          osc.stop(now + duration);
+          break;
+        }
+
+        case 'click': {
+          // Tactile cyber click: 1600Hz -> 800Hz in 20ms
+          masterGain.gain.setValueAtTime(0.06, now);
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          const duration = 0.025;
+
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(1600, now);
+          osc.frequency.exponentialRampToValueAtTime(800, now + duration);
+
+          gain.gain.setValueAtTime(0.25, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+          osc.connect(gain);
+          gain.connect(masterGain);
+
+          osc.start(now);
+          osc.stop(now + duration);
+          break;
+        }
+
+        case 'toggle': {
+          // Subtle mode switch pip: 750Hz -> 920Hz in 40ms
+          masterGain.gain.setValueAtTime(0.06, now);
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          const duration = 0.045;
+
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(750, now);
+          osc.frequency.exponentialRampToValueAtTime(920, now + duration);
+
+          gain.gain.setValueAtTime(0.2, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+          osc.connect(gain);
+          gain.connect(masterGain);
+
+          osc.start(now);
+          osc.stop(now + duration);
+          break;
+        }
+
+        case 'error': {
+          // Subtle low warning alert: 220Hz downward drop
+          masterGain.gain.setValueAtTime(0.08, now);
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          const duration = 0.22;
+
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(240, now);
+          osc.frequency.linearRampToValueAtTime(180, now + duration);
+
+          const filter = ctx.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(450, now);
+
+          gain.gain.setValueAtTime(0.2, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+          osc.connect(filter);
+          filter.connect(gain);
+          gain.connect(masterGain);
+
+          osc.start(now);
+          osc.stop(now + duration);
+          break;
+        }
+      }
+    },
+    [isSfxEnabled, getAudioContext]
+  );
+
+  return {
+    isSfxEnabled,
+    toggleSfx,
+    playSfx,
+  };
+}
