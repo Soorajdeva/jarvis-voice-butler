@@ -517,6 +517,65 @@
   animation: jarvis-wave-ripple 2s cubic-bezier(0, 0.2, 0.8, 1) infinite;
 }
 
+/* Jarvis Authentication & Hologram Keyframes */
+@keyframes jarvis-scanline {
+  0% {
+    top: 0%;
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.8;
+  }
+  85% {
+    opacity: 0.8;
+  }
+  100% {
+    top: 100%;
+    opacity: 0;
+  }
+}
+
+@keyframes jarvis-glow-pulse {
+  0%, 100% {
+    box-shadow: 0 0 40px -10px rgba(0, 240, 255, 0.22), 0 25px 50px -15px rgba(0, 0, 0, 0.85);
+  }
+  50% {
+    box-shadow: 0 0 65px -5px rgba(0, 240, 255, 0.4), 0 30px 60px -10px rgba(0, 0, 0, 0.95);
+  }
+}
+
+@keyframes jarvis-shimmer-sweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(200%);
+  }
+}
+
+@keyframes jarvis-holo-flicker {
+  0%, 100% { opacity: 0.95; }
+  25% { opacity: 0.88; }
+  50% { opacity: 1; }
+  75% { opacity: 0.92; }
+}
+
+.animate-jarvis-scanline {
+  animation: jarvis-scanline 3.2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+.animate-jarvis-card-glow {
+  animation: jarvis-glow-pulse 4.5s ease-in-out infinite;
+}
+
+.animate-jarvis-shimmer {
+  animation: jarvis-shimmer-sweep 2.8s ease-in-out infinite;
+}
+
+.animate-jarvis-flicker {
+  animation: jarvis-holo-flicker 6s ease-in-out infinite;
+}
+
 /* Custom scrollbar for HUD panels */
 .hud-scrollbar {
   scrollbar-width: thin;
