@@ -10,20 +10,38 @@ export type SfxType =
   | 'error'
   | 'toggle'
   | 'keypress'
-  | 'scan';
+  | 'scan'
+  | 'reminder_chime';
 
 const STORAGE_KEY = 'jarvis_sfx_enabled';
+const REMINDER_SFX_KEY = 'jarvis_reminder_sfx_enabled';
+const REMINDER_VOLUME_KEY = 'jarvis_reminder_volume';
 
 export function useJarvisSfx() {
   const [isSfxEnabled, setIsSfxEnabled] = useState<boolean>(true);
+  const [isReminderSoundEnabled, setIsReminderSoundEnabled] = useState<boolean>(true);
+  const [reminderVolume, setReminderVolumeState] = useState<number>(0.7);
   const audioCtxRef = useRef<AudioContext | null>(null);
 
-  // Load persistence preference from localStorage
+  // Load persistence preferences from localStorage
   useEffect(() => {
     try {
       const stored = localStorage.getItem(STORAGE_KEY);
       if (stored !== null) {
         setIsSfxEnabled(stored === 'true');
+      }
+
+      const storedReminderSfx = localStorage.getItem(REMINDER_SFX_KEY);
+      if (storedReminderSfx !== null) {
+        setIsReminderSoundEnabled(storedReminderSfx === 'true');
+      }
+
+      const storedVol = localStorage.getItem(REMINDER_VOLUME_KEY);
+      if (storedVol !== null) {
+        const parsed = parseFloat(storedVol);
+        if (!isNaN(parsed) && parsed >= 0 && parsed <= 1) {
+          setReminderVolumeState(parsed);
+        }
       }
     } catch {
       // Ignore localStorage read errors in restricted contexts
@@ -40,6 +58,37 @@ export function useJarvisSfx() {
       }
       return next;
     });
+  }, []);
+
+  const setReminderSoundEnabled = useCallback((enabled: boolean) => {
+    setIsReminderSoundEnabled(enabled);
+    try {
+      localStorage.setItem(REMINDER_SFX_KEY, String(enabled));
+    } catch {
+      // Ignore localStorage write errors
+    }
+  }, []);
+
+  const toggleReminderSound = useCallback(() => {
+    setIsReminderSoundEnabled((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(REMINDER_SFX_KEY, String(next));
+      } catch {
+        // Ignore localStorage write errors
+      }
+      return next;
+    });
+  }, []);
+
+  const setReminderVolume = useCallback((volume: number) => {
+    const clamped = Math.max(0, Math.min(1, volume));
+    setReminderVolumeState(clamped);
+    try {
+      localStorage.setItem(REMINDER_VOLUME_KEY, String(clamped));
+    } catch {
+      // Ignore localStorage write errors
+    }
   }, []);
 
   // Initialize or resume Web Audio Context lazily
@@ -264,6 +313,67 @@ export function useJarvisSfx() {
           break;
         }
 
+        case 'reminder_chime': {
+          // Soft digital resonance: Ascending Triad (E5 -> G#5 -> B5) with crystalline shimmer
+          const effectiveVol = isReminderSoundEnabled ? reminderVolume : 0;
+          if (effectiveVol <= 0) break;
+
+          masterGain.gain.setValueAtTime(0.08 * effectiveVol, now);
+
+          // Warm lowpass filter to remove harshness
+          const filter = ctx.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(2500, now);
+          filter.Q.setValueAtTime(1.2, now);
+          filter.connect(masterGain);
+
+          const notes = [
+            { freq: 659.25, offset: 0.0, duration: 0.32, gainVal: 0.22, shimmer: 1318.5 },
+            { freq: 830.61, offset: 0.065, duration: 0.3, gainVal: 0.24, shimmer: 1661.2 },
+            { freq: 987.77, offset: 0.13, duration: 0.28, gainVal: 0.26, shimmer: 1975.5 },
+          ];
+
+          notes.forEach(({ freq, offset, duration, gainVal, shimmer }) => {
+            const noteStart = now + offset;
+
+            // Fundamental warm tone
+            const osc = ctx.createOscillator();
+            const noteGain = ctx.createGain();
+
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, noteStart);
+            osc.frequency.exponentialRampToValueAtTime(freq * 1.015, noteStart + duration * 0.4);
+
+            noteGain.gain.setValueAtTime(0, noteStart);
+            noteGain.gain.linearRampToValueAtTime(gainVal, noteStart + 0.015);
+            noteGain.gain.exponentialRampToValueAtTime(0.0001, noteStart + duration);
+
+            osc.connect(noteGain);
+            noteGain.connect(filter);
+
+            osc.start(noteStart);
+            osc.stop(noteStart + duration);
+
+            // Crystalline overtone shimmer
+            const overtoneOsc = ctx.createOscillator();
+            const overtoneGain = ctx.createGain();
+
+            overtoneOsc.type = 'sine';
+            overtoneOsc.frequency.setValueAtTime(shimmer, noteStart);
+
+            overtoneGain.gain.setValueAtTime(0, noteStart);
+            overtoneGain.gain.linearRampToValueAtTime(gainVal * 0.16, noteStart + 0.01);
+            overtoneGain.gain.exponentialRampToValueAtTime(0.0001, noteStart + duration * 0.75);
+
+            overtoneOsc.connect(overtoneGain);
+            overtoneGain.connect(filter);
+
+            overtoneOsc.start(noteStart);
+            overtoneOsc.stop(noteStart + duration * 0.75);
+          });
+          break;
+        }
+
         case 'error': {
           // Subtle low warning alert: 220Hz downward drop
           masterGain.gain.setValueAtTime(0.08, now);
@@ -292,12 +402,91 @@ export function useJarvisSfx() {
         }
       }
     },
-    [isSfxEnabled, getAudioContext]
+    [isSfxEnabled, isReminderSoundEnabled, reminderVolume, getAudioContext]
+  );
+
+  // Dedicated helper to trigger the cinematic reminder chime
+  const playReminderChime = useCallback(
+    (forcedVolume?: number) => {
+      if (!isSfxEnabled) return;
+      if (forcedVolume === undefined && !isReminderSoundEnabled) return;
+
+      const ctx = getAudioContext();
+      if (!ctx) return;
+
+      if (ctx.state === 'suspended') {
+        void ctx.resume().catch(() => {});
+      }
+
+      const effectiveVol = forcedVolume !== undefined ? forcedVolume : reminderVolume;
+      if (effectiveVol <= 0) return;
+
+      const now = ctx.currentTime;
+      const masterGain = ctx.createGain();
+      masterGain.gain.setValueAtTime(0.08 * effectiveVol, now);
+      masterGain.connect(ctx.destination);
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(2500, now);
+      filter.Q.setValueAtTime(1.2, now);
+      filter.connect(masterGain);
+
+      const notes = [
+        { freq: 659.25, offset: 0.0, duration: 0.32, gainVal: 0.22, shimmer: 1318.5 },
+        { freq: 830.61, offset: 0.065, duration: 0.3, gainVal: 0.24, shimmer: 1661.2 },
+        { freq: 987.77, offset: 0.13, duration: 0.28, gainVal: 0.26, shimmer: 1975.5 },
+      ];
+
+      notes.forEach(({ freq, offset, duration, gainVal, shimmer }) => {
+        const noteStart = now + offset;
+
+        const osc = ctx.createOscillator();
+        const noteGain = ctx.createGain();
+
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, noteStart);
+        osc.frequency.exponentialRampToValueAtTime(freq * 1.015, noteStart + duration * 0.4);
+
+        noteGain.gain.setValueAtTime(0, noteStart);
+        noteGain.gain.linearRampToValueAtTime(gainVal, noteStart + 0.015);
+        noteGain.gain.exponentialRampToValueAtTime(0.0001, noteStart + duration);
+
+        osc.connect(noteGain);
+        noteGain.connect(filter);
+
+        osc.start(noteStart);
+        osc.stop(noteStart + duration);
+
+        const overtoneOsc = ctx.createOscillator();
+        const overtoneGain = ctx.createGain();
+
+        overtoneOsc.type = 'sine';
+        overtoneOsc.frequency.setValueAtTime(shimmer, noteStart);
+
+        overtoneGain.gain.setValueAtTime(0, noteStart);
+        overtoneGain.gain.linearRampToValueAtTime(gainVal * 0.16, noteStart + 0.01);
+        overtoneGain.gain.exponentialRampToValueAtTime(0.0001, noteStart + duration * 0.75);
+
+        overtoneOsc.connect(overtoneGain);
+        overtoneGain.connect(filter);
+
+        overtoneOsc.start(noteStart);
+        overtoneOsc.stop(noteStart + duration * 0.75);
+      });
+    },
+    [isSfxEnabled, isReminderSoundEnabled, reminderVolume, getAudioContext]
   );
 
   return {
     isSfxEnabled,
     toggleSfx,
+    isReminderSoundEnabled,
+    toggleReminderSound,
+    setReminderSoundEnabled,
+    reminderVolume,
+    setReminderVolume,
+    playReminderChime,
     playSfx,
   };
 }

@@ -58,7 +58,17 @@ export function JarvisCommandCenter({
   const { messages } = useSessionMessages(session);
   const { send } = useChat();
   const { state: agentState } = useVoiceAssistant();
-  const { playSfx, isSfxEnabled, toggleSfx } = useJarvisSfx();
+  const {
+    playSfx,
+    isSfxEnabled,
+    toggleSfx,
+    playReminderChime,
+    isReminderSoundEnabled,
+    toggleReminderSound,
+    reminderVolume,
+    setReminderVolume,
+  } = useJarvisSfx();
+  const playedReminderAlertsRef = useRef<Set<string>>(new Set());
 
   // Play subtle cybernetic chime when system connects online
   const prevConnectedRef = useRef(false);
@@ -205,7 +215,13 @@ export function JarvisCommandCenter({
           if (data.type === 'reminder_alert' && data.reminder) {
             const rem = data.reminder as Reminder;
             setActiveAlertReminder(rem);
-            playSfx('directive');
+
+            // Deduplicate reminder sound: play synthesized chime exactly once per reminder notification
+            const alertKey = `${rem.id}-${data.timestamp || rem.last_notified_at || ''}`;
+            if (!playedReminderAlertsRef.current.has(alertKey)) {
+              playedReminderAlertsRef.current.add(alertKey);
+              playReminderChime();
+            }
 
             // Trigger Desktop Notification if permitted
             if (
@@ -241,7 +257,7 @@ export function JarvisCommandCenter({
     return () => {
       room.off(RoomEvent.DataReceived, handleDataReceived);
     };
-  }, [room, playSfx, refreshPendingCount, refreshTasksCount, refreshMemoryCount]);
+  }, [room, playSfx, playReminderChime, refreshPendingCount, refreshTasksCount, refreshMemoryCount]);
 
   // Snooze active alert reminder
   const handleAlertSnooze = useCallback(
@@ -596,6 +612,11 @@ export function JarvisCommandCenter({
           refreshPendingCount();
         }}
         onActionSound={playSfx}
+        isReminderSoundEnabled={isReminderSoundEnabled}
+        onToggleReminderSound={toggleReminderSound}
+        reminderVolume={reminderVolume}
+        onChangeReminderVolume={setReminderVolume}
+        onPreviewReminderChime={() => playReminderChime(reminderVolume)}
       />
 
       {/* Task Manager Sliding HUD Panel */}

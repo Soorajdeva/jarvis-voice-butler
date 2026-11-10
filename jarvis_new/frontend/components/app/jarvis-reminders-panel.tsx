@@ -4,6 +4,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   AlertCircle,
   Bell,
+  BellOff,
+  BellRing,
   Calendar,
   Check,
   Clock,
@@ -15,6 +17,7 @@ import {
   Search,
   Sparkles,
   Trash2,
+  Volume2,
   X,
   Zap,
 } from 'lucide-react';
@@ -26,6 +29,11 @@ export interface JarvisRemindersPanelProps {
   onClose: () => void;
   onActionSound?: (type: 'directive' | 'success' | 'error' | 'click') => void;
   className?: string;
+  isReminderSoundEnabled?: boolean;
+  onToggleReminderSound?: () => void;
+  reminderVolume?: number;
+  onChangeReminderVolume?: (volume: number) => void;
+  onPreviewReminderChime?: () => void;
 }
 
 const CATEGORIES = ['All', 'Work', 'Personal', 'Health', 'Finance', 'General'] as const;
@@ -37,6 +45,11 @@ export function JarvisRemindersPanel({
   onClose,
   onActionSound,
   className,
+  isReminderSoundEnabled = true,
+  onToggleReminderSound,
+  reminderVolume = 0.7,
+  onChangeReminderVolume,
+  onPreviewReminderChime,
 }: JarvisRemindersPanelProps) {
   const [reminders, setReminders] = useState<Reminder[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
@@ -325,6 +338,78 @@ export function JarvisRemindersPanel({
             <X className="size-4" />
           </button>
         </div>
+      </div>
+
+      {/* Reminder Audio SFX Feedback Toolbar */}
+      <div className="flex items-center justify-between border-b border-cyan-500/15 bg-slate-950/70 px-6 py-2.5 backdrop-blur-md">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => {
+              onToggleReminderSound?.();
+              onActionSound?.('click');
+            }}
+            className={cn(
+              'group flex items-center gap-1.5 rounded-md border px-2.5 py-1 font-mono text-[11px] font-semibold transition-all',
+              isReminderSoundEnabled
+                ? 'border-cyan-500/40 bg-cyan-950/40 text-cyan-300 shadow-[0_0_8px_rgba(0,240,255,0.2)] hover:border-cyan-400 hover:bg-cyan-900/50'
+                : 'border-slate-800 bg-slate-900/40 text-slate-500 hover:border-slate-700 hover:text-slate-400'
+            )}
+            title={isReminderSoundEnabled ? 'Disable Reminder Audio SFX' : 'Enable Reminder Audio SFX'}
+          >
+            {isReminderSoundEnabled ? (
+              <>
+                <BellRing className="size-3.5 text-cyan-400 transition-transform group-hover:scale-110" />
+                <span>CHIME ACTIVE</span>
+              </>
+            ) : (
+              <>
+                <BellOff className="size-3.5 text-slate-500" />
+                <span>CHIME MUTED</span>
+              </>
+            )}
+          </button>
+
+          {/* Volume slider */}
+          <div className="flex items-center gap-2">
+            <Volume2 className={cn('size-3.5', isReminderSoundEnabled ? 'text-cyan-400/80' : 'text-slate-600')} />
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              value={reminderVolume}
+              disabled={!isReminderSoundEnabled}
+              onChange={(e) => onChangeReminderVolume?.(parseFloat(e.target.value))}
+              aria-label="Reminder chime volume"
+              className={cn(
+                'h-1.5 w-20 cursor-pointer appearance-none rounded-lg transition-opacity accent-cyan-400',
+                isReminderSoundEnabled ? 'bg-cyan-950/80 opacity-100' : 'bg-slate-800 opacity-40 cursor-not-allowed'
+              )}
+            />
+            <span className={cn('font-mono text-[10px] tabular-nums', isReminderSoundEnabled ? 'text-cyan-300/80' : 'text-slate-600')}>
+              {Math.round(reminderVolume * 100)}%
+            </span>
+          </div>
+        </div>
+
+        {/* Preview SFX Button */}
+        <button
+          type="button"
+          onClick={() => {
+            onPreviewReminderChime?.();
+          }}
+          disabled={!isReminderSoundEnabled}
+          className={cn(
+            'flex items-center gap-1.5 rounded border px-2 py-1 font-mono text-[10px] font-semibold tracking-wider transition-all',
+            isReminderSoundEnabled
+              ? 'border-cyan-500/30 bg-cyan-950/30 text-cyan-400 hover:border-cyan-400 hover:bg-cyan-500/20 hover:text-cyan-200'
+              : 'border-slate-800 bg-slate-900/30 text-slate-600 cursor-not-allowed'
+          )}
+        >
+          <Sparkles className="size-3 text-cyan-400" />
+          <span>PREVIEW CHIME</span>
+        </button>
       </div>
 
       {/* 2. Navigation Tabs */}

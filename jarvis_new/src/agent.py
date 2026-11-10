@@ -1,3 +1,4 @@
+import asyncio
 import base64
 import json
 import logging
@@ -228,6 +229,9 @@ async def my_agent(ctx: JobContext):
             "timestamp": int(time.time() * 1000),
         })
         await broadcast_packet("jarvis.reminders", payload)
+        # Allow 450ms for the client-side futuristic reminder chime to complete
+        # before Jarvis speaks, avoiding voice overlap and speech interference.
+        await asyncio.sleep(0.45)
         try:
             session.generate_reply(
                 user_input=f"Pardon the interruption, Sir, but this is a scheduled reminder: {reminder.get('title')}."
