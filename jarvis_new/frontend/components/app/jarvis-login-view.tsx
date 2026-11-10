@@ -58,8 +58,34 @@ export function JarvisLoginView({
   const [successBanner, setSuccessBanner] = useState(initialSuccessBanner);
   const [lockoutRemaining, setLockoutRemaining] = useState<number | null>(null);
   const [focusedField, setFocusedField] = useState<'username' | 'password' | null>(null);
+  const [telemetryPhase, setTelemetryPhase] = useState<string>('READING RSA CIPHER [■■□□□□]');
 
   const { playSfx } = useJarvisSfx();
+
+  // Multi-phase tactical decryption telemetry during authentication
+  useEffect(() => {
+    if (!isLoading) {
+      setTelemetryPhase('READING RSA CIPHER [■■□□□□]');
+      return;
+    }
+
+    const phases = [
+      'READING RSA CIPHER [■■□□□□]',
+      'DECRYPTING 512-BIT SHA VECTORS [■■■■□□]',
+      'QUANTUM HANDSHAKE ESTABLISHED [■■■■■■]',
+      'BIOMETRIC PROTOCOL MATCHED [VERIFIED]',
+    ];
+    let idx = 0;
+    const interval = setInterval(() => {
+      idx++;
+      if (idx < phases.length) {
+        setTelemetryPhase(phases[idx]);
+        playSfx('scan');
+      }
+    }, 450);
+
+    return () => clearInterval(interval);
+  }, [isLoading, playSfx]);
 
   // If initialUsername changes, update state
   useEffect(() => {
@@ -118,12 +144,13 @@ export function JarvisLoginView({
 
       if (res.ok && data.success) {
         setAuthStep('granted');
+        setTelemetryPhase('ACCESS GRANTED // INITIALIZING NEURAL HUD');
         playSfx('online');
 
         // Smooth cinematic transition after granting clearance
         setTimeout(() => {
           onLoginSuccess(data.user);
-        }, 550);
+        }, 650);
       } else {
         playSfx('error');
         setAuthStep('denied');
@@ -328,7 +355,7 @@ export function JarvisLoginView({
         {/* Laser Scanning Line during Authentication */}
         {isLoading && (
           <div
-            className="pointer-events-none absolute inset-x-0 h-[2px] bg-gradient-to-r from-transparent via-cyan-300 to-transparent shadow-[0_0_15px_#00f0ff] animate-jarvis-scanline"
+            className="pointer-events-none absolute inset-x-0 h-[2.5px] bg-gradient-to-r from-transparent via-cyan-300 to-transparent shadow-[0_0_20px_#00f0ff] animate-jarvis-laser-wipe z-30"
             aria-hidden="true"
           />
         )}
@@ -516,7 +543,10 @@ export function JarvisLoginView({
                 type="text"
                 autoComplete="username"
                 value={username}
-                onChange={(e) => setUsername(e.target.value)}
+                onChange={(e) => {
+                  playSfx('keypress');
+                  setUsername(e.target.value);
+                }}
                 onFocus={() => setFocusedField('username')}
                 onBlur={() => setFocusedField(null)}
                 disabled={isLoading || lockoutRemaining !== null}
@@ -578,7 +608,10 @@ export function JarvisLoginView({
                 type={showPassword ? 'text' : 'password'}
                 autoComplete="current-password"
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                onChange={(e) => {
+                  playSfx('keypress');
+                  setPassword(e.target.value);
+                }}
                 onFocus={() => setFocusedField('password')}
                 onBlur={() => setFocusedField(null)}
                 disabled={isLoading || lockoutRemaining !== null}
@@ -681,7 +714,9 @@ export function JarvisLoginView({
             ) : isLoading ? (
               <>
                 <Loader2 className="size-4.5 animate-spin text-cyan-300" />
-                <span>VERIFYING CLEARANCE...</span>
+                <span className="font-mono text-[11px] tracking-widest text-cyan-200">
+                  {telemetryPhase}
+                </span>
               </>
             ) : (
               <>

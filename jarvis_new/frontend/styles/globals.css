@@ -560,6 +560,27 @@
   75% { opacity: 0.92; }
 }
 
+@keyframes jarvis-laser-wipe {
+  0% {
+    top: -10%;
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    top: 110%;
+    opacity: 0;
+  }
+}
+
+.animate-jarvis-laser-wipe {
+  animation: jarvis-laser-wipe 1.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
 .animate-jarvis-scanline {
   animation: jarvis-scanline 3.2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }

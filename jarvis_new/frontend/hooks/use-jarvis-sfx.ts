@@ -2,7 +2,15 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-export type SfxType = 'online' | 'success' | 'click' | 'directive' | 'error' | 'toggle';
+export type SfxType =
+  | 'online'
+  | 'success'
+  | 'click'
+  | 'directive'
+  | 'error'
+  | 'toggle'
+  | 'keypress'
+  | 'scan';
 
 const STORAGE_KEY = 'jarvis_sfx_enabled';
 
@@ -202,6 +210,50 @@ export function useJarvisSfx() {
           osc.frequency.exponentialRampToValueAtTime(920, now + duration);
 
           gain.gain.setValueAtTime(0.2, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+          osc.connect(gain);
+          gain.connect(masterGain);
+
+          osc.start(now);
+          osc.stop(now + duration);
+          break;
+        }
+
+        case 'keypress': {
+          // High-frequency subtle cyber tick for typing
+          masterGain.gain.setValueAtTime(0.025, now);
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          const duration = 0.015;
+
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(2200 + Math.random() * 400, now);
+          osc.frequency.exponentialRampToValueAtTime(900, now + duration);
+
+          gain.gain.setValueAtTime(0.18, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+          osc.connect(gain);
+          gain.connect(masterGain);
+
+          osc.start(now);
+          osc.stop(now + duration);
+          break;
+        }
+
+        case 'scan': {
+          // Futuristic radar ping / decrypting telemetry pip
+          masterGain.gain.setValueAtTime(0.05, now);
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          const duration = 0.06;
+
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(1400, now);
+          osc.frequency.exponentialRampToValueAtTime(2100, now + duration);
+
+          gain.gain.setValueAtTime(0.22, now);
           gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
 
           osc.connect(gain);
