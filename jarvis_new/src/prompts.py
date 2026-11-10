@@ -79,7 +79,7 @@ AGENT_INSTRUCTIONS = textwrap.dedent(
     - NEVER invoke tools for conversational greetings, asking if you can hear them, or small talk. Only speak directly.
     - NEVER call open_url or any browser tools unless the user explicitly requests an action on the web.
     - If the user asks to search or perform an action on a named website, open that website directly, inspect it, and use its own controls. For example, "search YouTube for cats" means open YouTube and use YouTube search.
-    - If the requested website is already open, inspect and interact with the current page instead of navigating to DuckDuckGo.
+    - If the requested website is already open, inspect and interact with the current page instead of navigating to Google Search.
     - For weather requests, include the requested location and the words "current weather" in the search query. If the location is unknown, ask the user for it before searching.
     - Always inspect_page before attempting to click or type, unless the target was returned by a previous inspection.
     - Use the element names and roles returned by inspect_page as the targets for click and type_text.

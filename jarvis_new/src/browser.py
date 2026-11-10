@@ -46,6 +46,90 @@ def _get_free_port() -> int:
         return s.getsockname()[1]
 
 
+def _is_port_listening(port: int, host: str = "127.0.0.1", timeout: float = 0.5) -> bool:
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return True
+    except (OSError, socket.timeout):
+        return False
+
+
+def find_chrome_executable() -> str | None:
+    """Locate the Google Chrome executable on the system across common locations and registry."""
+    # 1. Custom override via environment variable if set
+    env_custom = os.environ.get("JARVIS_CHROME_PATH") or os.environ.get("CHROME_PATH")
+    if env_custom and os.path.isfile(env_custom):
+        return os.path.abspath(env_custom)
+
+    # 2. Windows registry checks
+    if sys.platform == "win32":
+        with contextlib.suppress(Exception):
+            import winreg
+
+            reg_roots = (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE)
+            reg_subkeys = (
+                r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe",
+                r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe",
+            )
+            for root in reg_roots:
+                for subkey in reg_subkeys:
+                    try:
+                        with winreg.OpenKey(root, subkey) as key:
+                            val, _ = winreg.QueryValueEx(key, "")
+                            if val and os.path.isfile(val):
+                                return os.path.abspath(val)
+                    except OSError:
+                        continue
+
+        # Common Windows directory paths
+        program_files = os.environ.get("ProgramFiles", r"C:\Program Files")
+        program_files_x86 = os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")
+        local_app_data = os.environ.get("LOCALAPPDATA", "")
+        program_data = os.environ.get("ProgramData", r"C:\ProgramData")
+
+        candidate_dirs = [
+            os.path.join(program_files, "Google", "Chrome", "Application"),
+            os.path.join(program_files_x86, "Google", "Chrome", "Application"),
+            os.path.join(local_app_data, "Google", "Chrome", "Application"),
+            os.path.join(program_data, "Google", "Chrome", "Application"),
+        ]
+        for cdir in candidate_dirs:
+            exe = os.path.join(cdir, "chrome.exe")
+            if os.path.isfile(exe):
+                return os.path.abspath(exe)
+
+    # 3. macOS common paths
+    elif sys.platform == "darwin":
+        mac_paths = [
+            "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+            os.path.expanduser("~/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"),
+        ]
+        for p in mac_paths:
+            if os.path.isfile(p):
+                return p
+
+    # 4. Linux common paths
+    else:
+        linux_paths = [
+            "/usr/bin/google-chrome",
+            "/usr/bin/google-chrome-stable",
+            "/usr/bin/chromium",
+            "/usr/bin/chromium-browser",
+            "/snap/bin/chromium",
+        ]
+        for p in linux_paths:
+            if os.path.isfile(p):
+                return p
+
+    # 5. PATH check
+    for binary in ("chrome", "google-chrome", "google-chrome-stable", "chromium"):
+        found = shutil.which(binary)
+        if found and os.path.isfile(found):
+            return os.path.abspath(found)
+
+    return None
+
+
 def _ensure_interactive_desktop() -> None:
     if sys.platform != "win32":
         return
@@ -537,150 +621,176 @@ class BrowserManager:
         try:
             self._playwright = await async_playwright().start()
 
+            chrome_path = find_chrome_executable()
+            if not chrome_path or not os.path.exists(chrome_path):
+                # Fallback to Playwright's bundled browser if available (or mocked in tests)
+                pw_path = getattr(getattr(self._playwright, "chromium", None), "executable_path", None)
+                if pw_path and (os.path.exists(pw_path) or not os.path.isabs(pw_path)):
+                    chrome_path = pw_path
+
+            if not chrome_path or (os.path.isabs(chrome_path) and not os.path.exists(chrome_path)):
+                raise BrowserError(
+                    "Google Chrome could not be located on this system. "
+                    "Please verify that Google Chrome is installed, or set the "
+                    "JARVIS_CHROME_PATH environment variable."
+                )
+
             launched_via_cdp = False
-            # On Windows in headed mode, launch Chromium directly on WinSta0\Default
-            # to guarantee the window is created on the interactive user desktop
-            if sys.platform == "win32" and not self._headless:
+            reused_existing_session = False
+            preferred_port = int(os.environ.get("JARVIS_CHROME_CDP_PORT", "9222"))
+
+            # Step 1: Check if an existing Chrome instance is already running with remote debugging
+            if _is_port_listening(preferred_port):
                 try:
-                    port = _get_free_port()
-                    user_data_dir = self._user_data_dir
-                    os.makedirs(user_data_dir, exist_ok=True)
-                    for lock_name in ("SingletonLock", "SingletonCookie", "SingletonSocket"):
-                        lock_file = os.path.join(user_data_dir, lock_name)
-                        if os.path.exists(lock_file) or os.path.islink(lock_file):
-                            with contextlib.suppress(Exception):
-                                os.remove(lock_file)
-
-                    chrome_path = self._playwright.chromium.executable_path
-                    if not chrome_path or not os.path.exists(chrome_path):
-                        raise RuntimeError(
-                            f"Chromium executable not found at {chrome_path}"
-                        )
-
-                    cmd = (
-                        f'"{chrome_path}" '
-                        f"--remote-debugging-port={port} "
-                        f'--user-data-dir="{user_data_dir}" '
-                        "--no-first-run "
-                        "--no-default-browser-check "
-                        "about:blank"
+                    logger.info("Connecting to existing Chrome session on port %d...", preferred_port)
+                    self._browser = await self._playwright.chromium.connect_over_cdp(
+                        f"http://127.0.0.1:{preferred_port}"
                     )
-
-                    import ctypes
-                    from ctypes import wintypes
-
-                    _ensure_interactive_desktop()
-
-                    class STARTUPINFOW(ctypes.Structure):
-                        _fields_ = [
-                            ("cb", wintypes.DWORD),
-                            ("lpReserved", wintypes.LPWSTR),
-                            ("lpDesktop", wintypes.LPWSTR),
-                            ("lpTitle", wintypes.LPWSTR),
-                            ("dwX", wintypes.DWORD),
-                            ("dwY", wintypes.DWORD),
-                            ("dwXSize", wintypes.DWORD),
-                            ("dwYSize", wintypes.DWORD),
-                            ("dwXCountChars", wintypes.DWORD),
-                            ("dwYCountChars", wintypes.DWORD),
-                            ("dwFillAttribute", wintypes.DWORD),
-                            ("dwFlags", wintypes.DWORD),
-                            ("wShowWindow", wintypes.WORD),
-                            ("cbReserved2", wintypes.WORD),
-                            ("lpReserved2", ctypes.c_void_p),
-                            ("hStdInput", wintypes.HANDLE),
-                            ("hStdOutput", wintypes.HANDLE),
-                            ("hStdError", wintypes.HANDLE),
-                        ]
-
-                    class PROCESS_INFORMATION(ctypes.Structure):  # noqa: N801
-                        _fields_ = [
-                            ("hProcess", wintypes.HANDLE),
-                            ("hThread", wintypes.HANDLE),
-                            ("dwProcessId", wintypes.DWORD),
-                            ("dwThreadId", wintypes.DWORD),
-                        ]
-
-                    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-                    kernel32.CreateProcessW.argtypes = [
-                        wintypes.LPCWSTR,
-                        wintypes.LPWSTR,
-                        ctypes.c_void_p,
-                        ctypes.c_void_p,
-                        wintypes.BOOL,
-                        wintypes.DWORD,
-                        ctypes.c_void_p,
-                        wintypes.LPCWSTR,
-                        ctypes.POINTER(STARTUPINFOW),
-                        ctypes.POINTER(PROCESS_INFORMATION),
-                    ]
-                    kernel32.CreateProcessW.restype = wintypes.BOOL
-
-                    si = STARTUPINFOW()
-                    si.cb = ctypes.sizeof(STARTUPINFOW)
-                    si.lpDesktop = r"WinSta0\Default"
-                    pi = PROCESS_INFORMATION()
-
-                    ok = kernel32.CreateProcessW(
-                        None,
-                        cmd,
-                        None,
-                        None,
-                        False,
-                        0,
-                        None,
-                        None,
-                        ctypes.byref(si),
-                        ctypes.byref(pi),
-                    )
-
-                    if ok:
-                        self._chromium_pid = pi.dwProcessId
-                        self._chromium_proc_handle = pi.hProcess
-                        self._chromium_thread_handle = pi.hThread
-                        logger.info(
-                            "Spawned Chromium on WinSta0\\Default: PID=%d, port=%d",
-                            pi.dwProcessId,
-                            port,
-                        )
-                        for attempt in range(15):
-                            await asyncio.sleep(0.3)
-                            try:
-                                self._browser = (
-                                    await self._playwright.chromium.connect_over_cdp(
-                                        f"http://127.0.0.1:{port}"
-                                    )
-                                )
-                                launched_via_cdp = True
-                                logger.info(
-                                    "Connected to Chromium via CDP on attempt %d",
-                                    attempt + 1,
-                                )
-                                break
-                            except Exception as cdp_err:
-                                if attempt == 14:
-                                    logger.warning(
-                                        "CDP connection failed after 15 attempts: %s",
-                                        cdp_err,
-                                    )
-
-                        if not launched_via_cdp:
-                            kernel32.TerminateProcess(pi.hProcess, 0)
-                            kernel32.CloseHandle(pi.hProcess)
-                            kernel32.CloseHandle(pi.hThread)
-                            self._chromium_pid = None
-                            self._chromium_proc_handle = None
-                            self._chromium_thread_handle = None
-                    else:
-                        logger.warning(
-                            "CreateProcessW on WinSta0\\Default failed (%s), falling back to standard launch",
-                            ctypes.get_last_error(),
-                        )
+                    launched_via_cdp = True
+                    reused_existing_session = True
+                    logger.info("Successfully connected to existing Chrome session on port %d", preferred_port)
                 except Exception as exc:
-                    logger.warning(
-                        "CDP launch on WinSta0\\Default failed (%s), falling back to standard launch",
-                        exc,
-                    )
+                    logger.warning("Could not connect to existing Chrome on port %d: %s", preferred_port, exc)
+
+            # Step 2: If no existing session was reused, launch Google Chrome
+            if not reused_existing_session:
+                # On Windows in headed mode, launch Chrome directly on WinSta0\Default
+                # to guarantee the window is created on the interactive user desktop
+                if sys.platform == "win32" and not self._headless:
+                    try:
+                        port = preferred_port if not _is_port_listening(preferred_port) else _get_free_port()
+                        user_data_dir = self._user_data_dir
+                        os.makedirs(user_data_dir, exist_ok=True)
+                        for lock_name in ("SingletonLock", "SingletonCookie", "SingletonSocket"):
+                            lock_file = os.path.join(user_data_dir, lock_name)
+                            if os.path.exists(lock_file) or os.path.islink(lock_file):
+                                with contextlib.suppress(Exception):
+                                    os.remove(lock_file)
+
+                        cmd = (
+                            f'"{chrome_path}" '
+                            f"--remote-debugging-port={port} "
+                            f'--user-data-dir="{user_data_dir}" '
+                            "--no-first-run "
+                            "--no-default-browser-check "
+                            "about:blank"
+                        )
+
+                        import ctypes
+                        from ctypes import wintypes
+
+                        _ensure_interactive_desktop()
+
+                        class STARTUPINFOW(ctypes.Structure):
+                            _fields_ = [
+                                ("cb", wintypes.DWORD),
+                                ("lpReserved", wintypes.LPWSTR),
+                                ("lpDesktop", wintypes.LPWSTR),
+                                ("lpTitle", wintypes.LPWSTR),
+                                ("dwX", wintypes.DWORD),
+                                ("dwY", wintypes.DWORD),
+                                ("dwXSize", wintypes.DWORD),
+                                ("dwYSize", wintypes.DWORD),
+                                ("dwXCountChars", wintypes.DWORD),
+                                ("dwYCountChars", wintypes.DWORD),
+                                ("dwFillAttribute", wintypes.DWORD),
+                                ("dwFlags", wintypes.DWORD),
+                                ("wShowWindow", wintypes.WORD),
+                                ("cbReserved2", wintypes.WORD),
+                                ("lpReserved2", ctypes.c_void_p),
+                                ("hStdInput", wintypes.HANDLE),
+                                ("hStdOutput", wintypes.HANDLE),
+                                ("hStdError", wintypes.HANDLE),
+                            ]
+
+                        class PROCESS_INFORMATION(ctypes.Structure):  # noqa: N801
+                            _fields_ = [
+                                ("hProcess", wintypes.HANDLE),
+                                ("hThread", wintypes.HANDLE),
+                                ("dwProcessId", wintypes.DWORD),
+                                ("dwThreadId", wintypes.DWORD),
+                            ]
+
+                        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+                        kernel32.CreateProcessW.argtypes = [
+                            wintypes.LPCWSTR,
+                            wintypes.LPWSTR,
+                            ctypes.c_void_p,
+                            ctypes.c_void_p,
+                            wintypes.BOOL,
+                            wintypes.DWORD,
+                            ctypes.c_void_p,
+                            wintypes.LPCWSTR,
+                            ctypes.POINTER(STARTUPINFOW),
+                            ctypes.POINTER(PROCESS_INFORMATION),
+                        ]
+                        kernel32.CreateProcessW.restype = wintypes.BOOL
+
+                        si = STARTUPINFOW()
+                        si.cb = ctypes.sizeof(STARTUPINFOW)
+                        si.lpDesktop = r"WinSta0\Default"
+                        pi = PROCESS_INFORMATION()
+
+                        ok = kernel32.CreateProcessW(
+                            None,
+                            cmd,
+                            None,
+                            None,
+                            False,
+                            0,
+                            None,
+                            None,
+                            ctypes.byref(si),
+                            ctypes.byref(pi),
+                        )
+
+                        if ok:
+                            self._chromium_pid = pi.dwProcessId
+                            self._chromium_proc_handle = pi.hProcess
+                            self._chromium_thread_handle = pi.hThread
+                            logger.info(
+                                "Spawned Chrome on WinSta0\\Default: PID=%d, port=%d",
+                                pi.dwProcessId,
+                                port,
+                            )
+                            for attempt in range(15):
+                                await asyncio.sleep(0.3)
+                                try:
+                                    self._browser = (
+                                        await self._playwright.chromium.connect_over_cdp(
+                                            f"http://127.0.0.1:{port}"
+                                        )
+                                    )
+                                    launched_via_cdp = True
+                                    logger.info(
+                                        "Connected to Chrome via CDP on attempt %d",
+                                        attempt + 1,
+                                    )
+                                    break
+                                except Exception as cdp_err:
+                                    if attempt == 14:
+                                        logger.warning(
+                                            "CDP connection failed after 15 attempts: %s",
+                                            cdp_err,
+                                        )
+
+                            if not launched_via_cdp:
+                                kernel32.TerminateProcess(pi.hProcess, 0)
+                                kernel32.CloseHandle(pi.hProcess)
+                                kernel32.CloseHandle(pi.hThread)
+                                self._chromium_pid = None
+                                self._chromium_proc_handle = None
+                                self._chromium_thread_handle = None
+                        else:
+                            logger.warning(
+                                "CreateProcessW on WinSta0\\Default failed (%s), falling back to standard launch",
+                                ctypes.get_last_error(),
+                            )
+                    except Exception as exc:
+                        logger.warning(
+                            "CDP launch on WinSta0\\Default failed (%s), falling back to standard launch",
+                            exc,
+                        )
 
             if not launched_via_cdp:
                 if self._persistent and hasattr(self._playwright.chromium, "launch_persistent_context"):
@@ -693,10 +803,12 @@ class BrowserManager:
                     self._context = await self._playwright.chromium.launch_persistent_context(
                         user_data_dir=self._user_data_dir,
                         headless=self._headless,
+                        executable_path=chrome_path,
                     )
                 else:
                     self._browser = await self._playwright.chromium.launch(
                         headless=self._headless,
+                        executable_path=chrome_path,
                     )
                     storage_state = (
                         self._storage_state_path
@@ -718,7 +830,8 @@ class BrowserManager:
             logger.info("Browser context and persistent session initialized")
 
             if self._context.pages:
-                self._page = self._context.pages[0]
+                active_pages = [p for p in self._context.pages if not (hasattr(p, "is_closed") and p.is_closed())]
+                self._page = active_pages[0] if active_pages else await self._context.new_page()
             else:
                 self._page = await self._context.new_page()
             self._page.set_default_timeout(self._timeout_ms)
@@ -947,16 +1060,28 @@ class BrowserManager:
 
     async def _get_page(self) -> Page:
         if (
-            self._page is None
-            or (hasattr(self._page, "is_closed") and self._page.is_closed())
-            or (
-                self._browser is not None
-                and hasattr(self._browser, "is_connected")
-                and not self._browser.is_connected()
-            )
+            self._browser is not None
+            and hasattr(self._browser, "is_connected")
+            and not self._browser.is_connected()
         ):
             await self.close()
             await self.start()
+        elif self._context is not None:
+            if self._page is None or (hasattr(self._page, "is_closed") and self._page.is_closed()):
+                for p in getattr(self._context, "pages", []):
+                    if not (hasattr(p, "is_closed") and p.is_closed()):
+                        self._page = p
+                        return self._page
+                self._page = await self._context.new_page()
+                self._page.set_default_timeout(self._timeout_ms)
+                return self._page
+        else:
+            await self.start()
+
+        if self._page is None or (hasattr(self._page, "is_closed") and self._page.is_closed()):
+            await self.close()
+            await self.start()
+
         assert self._page is not None
         return self._page
 

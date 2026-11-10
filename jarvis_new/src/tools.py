@@ -11,11 +11,16 @@ from browser import BrowserError, BrowserManager
 logger = logging.getLogger("tools")
 
 
-def duckduckgo_search_url(query: str) -> str:
+def google_search_url(query: str) -> str:
+    """Generate a Google Search URL for the given query."""
     query = query.strip()
     if not query:
         raise ValueError("The search query cannot be empty.")
-    return f"https://duckduckgo.com/?{urlencode({'q': query})}"
+    return f"https://www.google.com/search?{urlencode({'q': query})}"
+
+
+# Maintain alias for backwards compatibility
+duckduckgo_search_url = google_search_url
 
 
 class BrowserTools:
@@ -46,7 +51,7 @@ class BrowserTools:
         context: RunContext,
         query: str,
     ) -> dict[str, str | bool | int | None]:
-        """Open fallback DuckDuckGo results in the agent-controlled browser.
+        """Open Google Search results in Google Chrome.
 
         Use this only when the user needs a general internet search and did not name a
         website, service, or domain. If the user names a destination, open its official
@@ -54,10 +59,10 @@ class BrowserTools:
         answering the user.
 
         Args:
-            query: A concise DuckDuckGo search query containing all relevant context.
+            query: A concise Google search query containing all relevant context.
         """
         try:
-            return await self.browser.open_url(duckduckgo_search_url(query))
+            return await self.browser.open_url(google_search_url(query))
         except (BrowserError, ValueError) as exc:
             raise ToolError(str(exc)) from exc
 
@@ -65,9 +70,9 @@ class BrowserTools:
     async def open_url(
         self, context: RunContext, url: str
     ) -> dict[str, str | bool | int | None]:
-        """Open a public webpage directly in the agent-controlled browser.
+        """Open a public webpage directly in Google Chrome.
 
-        Prefer this over DuckDuckGo whenever the user names a website, service, domain,
+        Prefer this over Google Search whenever the user names a website, service, domain,
         or specific destination. Use the destination's official URL.
 
         Args:
