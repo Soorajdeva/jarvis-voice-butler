@@ -53,7 +53,9 @@ export function JarvisLoginView({
   const [rememberMe, setRememberMe] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const [authStep, setAuthStep] = useState<'idle' | 'authenticating' | 'granted' | 'denied'>('idle');
+  const [authStep, setAuthStep] = useState<'idle' | 'authenticating' | 'granted' | 'denied'>(
+    'idle'
+  );
   const [errorMessage, setErrorMessage] = useState('');
   const [successBanner, setSuccessBanner] = useState(initialSuccessBanner);
   const [lockoutRemaining, setLockoutRemaining] = useState<number | null>(null);
@@ -176,7 +178,7 @@ export function JarvisLoginView({
     <div
       ref={ref}
       className={cn(
-        'relative flex min-h-svh w-full flex-col items-center justify-center p-4 overflow-hidden select-none',
+        'relative flex min-h-svh w-full flex-col items-center justify-center overflow-hidden p-4 select-none',
         className
       )}
       {...props}
@@ -214,12 +216,12 @@ export function JarvisLoginView({
 
       {/* Slow-Rotating Concentric Holographic Reticles Behind Card */}
       <div
-        className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 size-[680px] opacity-25"
+        className="pointer-events-none absolute top-1/2 left-1/2 size-[680px] -translate-x-1/2 -translate-y-1/2 opacity-25"
         aria-hidden="true"
       >
         <svg
           viewBox="0 0 680 680"
-          className="size-full animate-jarvis-radar text-cyan-500"
+          className="animate-jarvis-radar size-full text-cyan-500"
           fill="none"
         >
           <circle
@@ -259,7 +261,7 @@ export function JarvisLoginView({
       </div>
 
       <div
-        className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 size-[520px] opacity-20"
+        className="pointer-events-none absolute top-1/2 left-1/2 size-[520px] -translate-x-1/2 -translate-y-1/2 opacity-20"
         aria-hidden="true"
       >
         <svg
@@ -291,27 +293,27 @@ export function JarvisLoginView({
 
       {/* Holographic Ambient Telemetry Corner Accents */}
       <div
-        className="pointer-events-none fixed top-6 left-6 hidden sm:flex items-center gap-2.5 font-mono text-[10px] tracking-widest text-cyan-400/60 uppercase"
+        className="pointer-events-none fixed top-6 left-6 hidden items-center gap-2.5 font-mono text-[10px] tracking-widest text-cyan-400/60 uppercase sm:flex"
         aria-hidden="true"
       >
-        <span className="size-1.5 rounded-full bg-cyan-400 animate-ping" />
+        <span className="size-1.5 animate-ping rounded-full bg-cyan-400" />
         <span>GATEWAY: LIVEKIT-NODE-01</span>
-        <span className="text-slate-600">//</span>
+        <span className="text-slate-600">{'//'}</span>
         <span>PORT: 443 SECURE</span>
       </div>
 
       <div
-        className="pointer-events-none fixed top-6 right-6 hidden sm:flex items-center gap-2.5 font-mono text-[10px] tracking-widest text-cyan-400/60 uppercase"
+        className="pointer-events-none fixed top-6 right-6 hidden items-center gap-2.5 font-mono text-[10px] tracking-widest text-cyan-400/60 uppercase sm:flex"
         aria-hidden="true"
       >
-        <Radio className="size-3 text-cyan-400/80 animate-pulse" />
+        <Radio className="size-3 animate-pulse text-cyan-400/80" />
         <span>CIPHER: AES-256 GCM</span>
-        <span className="text-slate-600">//</span>
+        <span className="text-slate-600">{'//'}</span>
         <span>LEVEL: 10 READY</span>
       </div>
 
       <div
-        className="pointer-events-none fixed bottom-6 left-6 hidden sm:flex items-center gap-2 font-mono text-[10px] tracking-widest text-slate-500 uppercase"
+        className="pointer-events-none fixed bottom-6 left-6 hidden items-center gap-2 font-mono text-[10px] tracking-widest text-slate-500 uppercase sm:flex"
         aria-hidden="true"
       >
         <Terminal className="size-3 text-cyan-500/70" />
@@ -319,7 +321,7 @@ export function JarvisLoginView({
       </div>
 
       <div
-        className="pointer-events-none fixed bottom-6 right-6 hidden sm:flex items-center gap-2 font-mono text-[10px] tracking-widest text-slate-500 uppercase"
+        className="pointer-events-none fixed right-6 bottom-6 hidden items-center gap-2 font-mono text-[10px] tracking-widest text-slate-500 uppercase sm:flex"
         aria-hidden="true"
       >
         <Cpu className="size-3 text-cyan-500/70" />
@@ -348,14 +350,14 @@ export function JarvisLoginView({
 
         {/* Subtle Background Circuit Mesh */}
         <div
-          className="pointer-events-none absolute inset-0 opacity-[0.035] bg-[radial-gradient(#00f0ff_1px,transparent_1px)] [background-size:16px_16px]"
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(#00f0ff_1px,transparent_1px)] [background-size:16px_16px] opacity-[0.035]"
           aria-hidden="true"
         />
 
         {/* Laser Scanning Line during Authentication */}
         {isLoading && (
           <div
-            className="pointer-events-none absolute inset-x-0 h-[2.5px] bg-gradient-to-r from-transparent via-cyan-300 to-transparent shadow-[0_0_20px_#00f0ff] animate-jarvis-laser-wipe z-30"
+            className="animate-jarvis-laser-wipe pointer-events-none absolute inset-x-0 z-30 h-[2.5px] bg-gradient-to-r from-transparent via-cyan-300 to-transparent shadow-[0_0_20px_#00f0ff]"
             aria-hidden="true"
           />
         )}
@@ -395,10 +397,10 @@ export function JarvisLoginView({
               className={cn(
                 'absolute inset-0 rounded-2xl border border-dashed transition-all duration-300',
                 isLoading
-                  ? 'border-cyan-300 animate-spin'
+                  ? 'animate-spin border-cyan-300'
                   : authStep === 'granted'
                     ? 'border-emerald-400/80'
-                    : 'border-cyan-400/50 animate-jarvis-radar'
+                    : 'animate-jarvis-radar border-cyan-400/50'
               )}
             />
 
@@ -414,9 +416,9 @@ export function JarvisLoginView({
               )}
             >
               {authStep === 'granted' ? (
-                <CheckCircle2 className="size-7 text-emerald-300 animate-in zoom-in-75 duration-300" />
+                <CheckCircle2 className="animate-in zoom-in-75 size-7 text-emerald-300 duration-300" />
               ) : isLoading ? (
-                <Fingerprint className="size-7 text-cyan-300 animate-pulse" />
+                <Fingerprint className="size-7 animate-pulse text-cyan-300" />
               ) : (
                 <ShieldCheck className="size-7 text-cyan-300" />
               )}
@@ -459,18 +461,16 @@ export function JarvisLoginView({
           <h2 className="mt-2 text-2xl font-light tracking-wide text-slate-100 sm:text-[26px]">
             JARVIS Command Access
           </h2>
-          <p className="mt-1 text-xs text-slate-400 max-w-xs">
+          <p className="mt-1 max-w-xs text-xs text-slate-400">
             Enter administrative credentials to unlock voice protocol
           </p>
         </div>
 
         {/* Success Banner (e.g. from setup transition or auth granted) */}
         {authStep === 'granted' ? (
-          <div className="mt-5 flex items-center gap-2.5 rounded-xl border border-emerald-500/50 bg-emerald-950/50 p-3 text-xs text-emerald-200 shadow-[0_0_20px_rgba(16,185,129,0.25)] animate-in fade-in zoom-in-95 duration-200">
+          <div className="animate-in fade-in zoom-in-95 mt-5 flex items-center gap-2.5 rounded-xl border border-emerald-500/50 bg-emerald-950/50 p-3 text-xs text-emerald-200 shadow-[0_0_20px_rgba(16,185,129,0.25)] duration-200">
             <CheckCircle2 className="size-4 shrink-0 text-emerald-400" />
-            <span className="font-mono tracking-wide">
-              CLEARANCE VERIFIED // ACCESS GRANTED
-            </span>
+            <span className="font-mono tracking-wide">CLEARANCE VERIFIED // ACCESS GRANTED</span>
           </div>
         ) : successBanner ? (
           <div className="mt-5 flex items-center gap-2.5 rounded-xl border border-emerald-500/40 bg-emerald-950/40 p-3 text-xs text-emerald-200 shadow-[0_0_15px_rgba(16,185,129,0.2)]">
@@ -481,7 +481,7 @@ export function JarvisLoginView({
 
         {/* Lockout Warning Banner */}
         {lockoutRemaining !== null && (
-          <div className="mt-5 flex items-center gap-2.5 rounded-xl border border-red-500/50 bg-red-950/50 p-3 text-xs text-red-200 shadow-[0_0_20px_rgba(239,68,68,0.3)] animate-pulse">
+          <div className="mt-5 flex animate-pulse items-center gap-2.5 rounded-xl border border-red-500/50 bg-red-950/50 p-3 text-xs text-red-200 shadow-[0_0_20px_rgba(239,68,68,0.3)]">
             <ShieldAlert className="size-4 shrink-0 text-red-400" />
             <span>
               Terminal locked. Security lockout active for{' '}
@@ -492,7 +492,7 @@ export function JarvisLoginView({
 
         {/* General Error Banner */}
         {errorMessage && lockoutRemaining === null && (
-          <div className="mt-5 flex items-center gap-2.5 rounded-xl border border-red-500/40 bg-red-950/40 p-3 text-xs text-red-200 shadow-[0_0_15px_rgba(239,68,68,0.25)] animate-in fade-in slide-in-from-top-1 duration-200">
+          <div className="animate-in fade-in slide-in-from-top-1 mt-5 flex items-center gap-2.5 rounded-xl border border-red-500/40 bg-red-950/40 p-3 text-xs text-red-200 shadow-[0_0_15px_rgba(239,68,68,0.25)] duration-200">
             <KeyRound className="size-4 shrink-0 text-red-400" />
             <span>{errorMessage}</span>
           </div>
@@ -531,7 +531,7 @@ export function JarvisLoginView({
               {/* Left Active Glow Indicator */}
               <span
                 className={cn(
-                  'absolute left-0 top-2 bottom-2 w-0.5 rounded-r transition-all duration-300',
+                  'absolute top-2 bottom-2 left-0 w-0.5 rounded-r transition-all duration-300',
                   focusedField === 'username'
                     ? 'bg-cyan-400 shadow-[0_0_8px_#00f0ff]'
                     : 'bg-transparent'
@@ -596,7 +596,7 @@ export function JarvisLoginView({
               {/* Left Active Glow Indicator */}
               <span
                 className={cn(
-                  'absolute left-0 top-2 bottom-2 w-0.5 rounded-r transition-all duration-300',
+                  'absolute top-2 bottom-2 left-0 w-0.5 rounded-r transition-all duration-300',
                   focusedField === 'password'
                     ? 'bg-cyan-400 shadow-[0_0_8px_#00f0ff]'
                     : 'bg-transparent'
@@ -674,7 +674,7 @@ export function JarvisLoginView({
                 </div>
               </div>
               <div className="flex flex-col">
-                <span className="font-mono text-xs text-slate-300 group-hover:text-cyan-200 transition-colors">
+                <span className="font-mono text-xs text-slate-300 transition-colors group-hover:text-cyan-200">
                   Persistent Authorization (30 Days)
                 </span>
                 <span className="font-mono text-[10px] text-slate-500">
@@ -689,7 +689,7 @@ export function JarvisLoginView({
             type="submit"
             disabled={!isFormValid || isLoading}
             className={cn(
-              'group relative mt-2 flex w-full items-center justify-center gap-2.5 overflow-hidden rounded-xl py-3.5 px-6',
+              'group relative mt-2 flex w-full items-center justify-center gap-2.5 overflow-hidden rounded-xl px-6 py-3.5',
               'border font-mono text-xs font-bold tracking-[0.22em] uppercase transition-all duration-300',
               authStep === 'granted'
                 ? 'border-emerald-400 bg-emerald-500/30 text-emerald-200 shadow-[0_0_30px_rgba(16,185,129,0.5)]'
@@ -733,7 +733,7 @@ export function JarvisLoginView({
             <span className="size-1 rounded-full bg-cyan-400" />
             <span>PROTOCOL: AES-256 GCM</span>
           </span>
-          <span className="text-cyan-400/80 tracking-wider">CLEARANCE: REQUIRED</span>
+          <span className="tracking-wider text-cyan-400/80">CLEARANCE: REQUIRED</span>
         </div>
       </div>
     </div>

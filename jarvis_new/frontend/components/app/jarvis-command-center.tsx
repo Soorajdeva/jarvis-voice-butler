@@ -257,7 +257,14 @@ export function JarvisCommandCenter({
     return () => {
       room.off(RoomEvent.DataReceived, handleDataReceived);
     };
-  }, [room, playSfx, playReminderChime, refreshPendingCount, refreshTasksCount, refreshMemoryCount]);
+  }, [
+    room,
+    playSfx,
+    playReminderChime,
+    refreshPendingCount,
+    refreshTasksCount,
+    refreshMemoryCount,
+  ]);
 
   // Snooze active alert reminder
   const handleAlertSnooze = useCallback(

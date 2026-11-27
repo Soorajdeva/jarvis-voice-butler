@@ -355,7 +355,9 @@ export function JarvisRemindersPanel({
                 ? 'border-cyan-500/40 bg-cyan-950/40 text-cyan-300 shadow-[0_0_8px_rgba(0,240,255,0.2)] hover:border-cyan-400 hover:bg-cyan-900/50'
                 : 'border-slate-800 bg-slate-900/40 text-slate-500 hover:border-slate-700 hover:text-slate-400'
             )}
-            title={isReminderSoundEnabled ? 'Disable Reminder Audio SFX' : 'Enable Reminder Audio SFX'}
+            title={
+              isReminderSoundEnabled ? 'Disable Reminder Audio SFX' : 'Enable Reminder Audio SFX'
+            }
           >
             {isReminderSoundEnabled ? (
               <>
@@ -372,7 +374,12 @@ export function JarvisRemindersPanel({
 
           {/* Volume slider */}
           <div className="flex items-center gap-2">
-            <Volume2 className={cn('size-3.5', isReminderSoundEnabled ? 'text-cyan-400/80' : 'text-slate-600')} />
+            <Volume2
+              className={cn(
+                'size-3.5',
+                isReminderSoundEnabled ? 'text-cyan-400/80' : 'text-slate-600'
+              )}
+            />
             <input
               type="range"
               min={0}
@@ -383,11 +390,18 @@ export function JarvisRemindersPanel({
               onChange={(e) => onChangeReminderVolume?.(parseFloat(e.target.value))}
               aria-label="Reminder chime volume"
               className={cn(
-                'h-1.5 w-20 cursor-pointer appearance-none rounded-lg transition-opacity accent-cyan-400',
-                isReminderSoundEnabled ? 'bg-cyan-950/80 opacity-100' : 'bg-slate-800 opacity-40 cursor-not-allowed'
+                'h-1.5 w-20 cursor-pointer appearance-none rounded-lg accent-cyan-400 transition-opacity',
+                isReminderSoundEnabled
+                  ? 'bg-cyan-950/80 opacity-100'
+                  : 'cursor-not-allowed bg-slate-800 opacity-40'
               )}
             />
-            <span className={cn('font-mono text-[10px] tabular-nums', isReminderSoundEnabled ? 'text-cyan-300/80' : 'text-slate-600')}>
+            <span
+              className={cn(
+                'font-mono text-[10px] tabular-nums',
+                isReminderSoundEnabled ? 'text-cyan-300/80' : 'text-slate-600'
+              )}
+            >
               {Math.round(reminderVolume * 100)}%
             </span>
           </div>
@@ -404,7 +418,7 @@ export function JarvisRemindersPanel({
             'flex items-center gap-1.5 rounded border px-2 py-1 font-mono text-[10px] font-semibold tracking-wider transition-all',
             isReminderSoundEnabled
               ? 'border-cyan-500/30 bg-cyan-950/30 text-cyan-400 hover:border-cyan-400 hover:bg-cyan-500/20 hover:text-cyan-200'
-              : 'border-slate-800 bg-slate-900/30 text-slate-600 cursor-not-allowed'
+              : 'cursor-not-allowed border-slate-800 bg-slate-900/30 text-slate-600'
           )}
         >
           <Sparkles className="size-3 text-cyan-400" />
